@@ -1,7 +1,11 @@
+// ignore_for_file: deprecated_member_use
+
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:window_manager/legacy.dart';
 
 final class _Rect extends Struct {
   @Int32()
@@ -46,12 +50,46 @@ typedef _MonitorFromDart = int Function(int, int);
 typedef _MonitorInfoFn = Int32 Function(IntPtr, Pointer<_MonitorInfo>);
 typedef _MonitorInfoDart = int Function(int, Pointer<_MonitorInfo>);
 
+/// Platform-independent fullscreen control for the player route.
+abstract class FullscreenController {
+  bool get isFullscreen;
+
+  /// Non-null when this platform has no fullscreen implementation.
+  String? get unsupportedReason;
+
+  Future<bool> enter();
+  Future<bool> exit();
+}
+
+/// Uses the native implementation for the current desktop.
+FullscreenController createFullscreenController() {
+  if (Platform.isWindows) return _WindowsFullscreenController();
+  if (Platform.isLinux) return _LinuxFullscreenController();
+  return _UnsupportedFullscreenController();
+}
+
+class _UnsupportedFullscreenController implements FullscreenController {
+  @override
+  bool get isFullscreen => false;
+
+  @override
+  String? get unsupportedReason =>
+      'Fullscreen toggle is not supported on this platform.';
+
+  @override
+  Future<bool> enter() async => false;
+
+  @override
+  Future<bool> exit() async => false;
+}
+
 /// Borderless fullscreen via Win32 directly.
 ///
-/// Deliberately not using `window_manager`: its legacy `setFullScreen` blocked
-/// the UI thread (APPLICATION_HANG, no dump, `cnativeapi.dll` loaded) when
-/// leaving fullscreen. These calls are synchronous and return immediately.
-class FullscreenController {
+/// Deliberately avoids `window_manager` on Windows: its legacy
+/// `setFullScreen` blocked the UI thread when leaving fullscreen. Linux uses
+/// `window_manager` in [_LinuxFullscreenController] because Flutter exposes no
+/// equivalent window handle there.
+class _WindowsFullscreenController implements FullscreenController {
   static final DynamicLibrary _user32 = DynamicLibrary.open('user32.dll');
 
   static final _getActiveWindow = _user32.lookupFunction<_IntPtr0, _Int0>(
@@ -91,19 +129,20 @@ class FullscreenController {
   int _savedHeight = 0;
   bool _fullscreen = false;
 
+  @override
   bool get isFullscreen => _fullscreen;
 
-  String? get unsupportedReason => (!Platform.isWindows)
-      ? 'Fullscreen toggle is Windows-only in this build.'
-      : null;
+  @override
+  String? get unsupportedReason => null;
 
   int _window() {
     final active = _getActiveWindow();
     return active != 0 ? active : _getForegroundWindow();
   }
 
-  bool enter() {
-    if (!Platform.isWindows || _fullscreen) return false;
+  @override
+  Future<bool> enter() async {
+    if (_fullscreen) return false;
     final hwnd = _window();
     if (hwnd == 0) return false;
 
@@ -149,8 +188,9 @@ class FullscreenController {
     }
   }
 
-  bool exit() {
-    if (!Platform.isWindows || !_fullscreen) return false;
+  @override
+  Future<bool> exit() async {
+    if (!_fullscreen) return false;
     final hwnd = _handle != 0 ? _handle : _window();
     if (hwnd == 0) {
       _fullscreen = false;
@@ -169,5 +209,39 @@ class FullscreenController {
     );
     _fullscreen = false;
     return true;
+  }
+}
+
+class _LinuxFullscreenController implements FullscreenController {
+  bool _fullscreen = false;
+
+  @override
+  bool get isFullscreen => _fullscreen;
+
+  @override
+  String? get unsupportedReason => null;
+
+  @override
+  Future<bool> enter() async {
+    if (_fullscreen) return false;
+    try {
+      await windowManager.setFullScreen(true);
+      _fullscreen = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> exit() async {
+    if (!_fullscreen) return false;
+    try {
+      await windowManager.setFullScreen(false);
+      _fullscreen = false;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Rogue TV
+GenericName=IPTV client
+Comment=Independent Xtream Codes IPTV client
+Exec=rogue-client
+TryExec=rogue-client
+Icon=rogue-client
+Terminal=false
+Categories=AudioVideo;Video;TV;
+StartupNotify=true
+StartupWMClass=app.rogue.client

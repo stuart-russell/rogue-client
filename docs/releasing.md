@@ -20,8 +20,8 @@ git push origin main
 1. `prepare` reads the version and checks whether `v<name>` exists.
    - existing tag → run only `checks` (no build, no release).
    - new tag → continue.
-2. Builds Windows (bundle, zip, Inno installer) and the universal APK, with the
-   version and update-manifest URL injected.
+2. Builds Windows (bundle, zip, Inno installer), the Linux tarball and the
+   universal APK, with the version and update-manifest URL injected.
 3. `publish` writes release notes (tag message if annotated, otherwise commit
    subjects since the last release), generates `manifest.json`, creates the tag
    at the built commit and publishes the GitHub release.
@@ -30,8 +30,9 @@ Artifacts (stable names, no version):
 
 - `rogue-client-setup.exe` — Windows installer, per-user, creates the
   `app-<version>` + `current` junction layout used by the updater.
-- `rogue-client-windows.zip` — portable bundle; also what the updater downloads.
-- `rogue-client.apk` — universal Android package.
+- `rogue-client-windows.zip` - portable bundle; also what the updater downloads.
+- `rogue-client-linux-x86_64.tar.gz` - Linux bundle; requires GTK 3 and libmpv.
+- `rogue-client.apk` - universal Android package.
 - `manifest.json` — consumed by Settings → Updates.
 
 ## Version rules

@@ -28,17 +28,20 @@ on the device.
 
 ## Get a build
 
-Each [release](../../releases) ships three downloads:
+Each [release](../../releases) ships four downloads:
 
 | File | Use |
 |---|---|
 | `rogue-client-setup.exe` | **Windows installer** — per-user, no admin prompt, adds a Start-menu shortcut and sets up the self-updating layout |
 | `rogue-client-windows.zip` | Portable Windows bundle (this is also what the in-app updater downloads) |
+| `rogue-client-linux-x86_64.tar.gz` | **Linux bundle** — extract and run `./rogue-client`; needs GTK 3 and libmpv (`mpv` on Arch) |
 | `rogue-client.apk` | Android package (allow "install unknown apps" the first time) |
 
 The installer and the updater both use the same layout under
 `%LOCALAPPDATA%\Programs\Rogue`, so a fresh install can update itself. Running a
 newer `setup.exe` upgrades an existing install in place.
+
+The Linux tarball has no self-updater; AUR/manual updates are intentional.
 
 ## Run it
 
@@ -52,6 +55,18 @@ flutter run -d windows                 # debug
 `tool\build_windows.ps1` reads the version from `pubspec.yaml`, injects it into
 the build (`ROGUE_VERSION`) and finds Flutter via `PATH`, `FLUTTER_ROOT` or a
 couple of common install locations.
+
+On Linux:
+
+```bash
+flutter pub get
+flutter run -d linux
+./tool/build_linux.sh                  # dist/rogue-client-linux-x86_64.tar.gz
+```
+
+Linux build dependencies: `clang cmake ninja-build pkg-config libgtk-3-dev
+liblzma-dev libx11-dev libxi-dev`. At runtime the app needs GTK 3 and libmpv
+(for example the `mpv` package on Arch).
 
 ### Try it without a panel
 
@@ -300,7 +315,7 @@ agents. `tool/check.ps1` runs formatting, the analyzer and the test suite.
 ```powershell
 .\tool\build_windows.ps1   # release build (keeps the icon font intact)
 flutter analyze            # clean
-flutter test               # 124 tests: parsing, XMLTV, portals, favourites, recents,
+flutter test               # 131 tests: parsing, XMLTV, portals, favourites, recents,
                            # themes, updates, progress, resume UI, shell, focus, TV input
 dart run tool\smoke_api.dart   # client against a throwaway local HTTP panel
 ```
@@ -371,3 +386,11 @@ exact when the device timezone matches the panel's.
 This is a client for a subscription you own. Nothing here bypasses DRM, licensing
 or authentication. Redistributing the provider's streams, or publishing this as a
 branded clone of another app, is not authorised.
+
+## License
+
+Rogue TV is source-available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE). You may use, modify and share
+it for noncommercial purposes. Commercial use — including using it or a fork in
+a product or service offered for payment — is not permitted. This is not an
+OSI-approved open-source licence.

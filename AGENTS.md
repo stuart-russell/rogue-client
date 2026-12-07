@@ -33,7 +33,7 @@ agents. Read it before changing code; follow the links for depth.
 
 ```powershell
 flutter pub get
-tool/check.ps1                 # format check + analyze + test (124 tests)
+tool/check.ps1                 # format check + analyze + test (131 tests)
 flutter run -d windows         # debug on the desktop
 dart run tool/mock_panel.dart  # local fake panel at http://127.0.0.1:8099
 ```
@@ -106,6 +106,10 @@ Conventions you must follow:
 - **Android:** release manifests need `INTERNET` and cleartext traffic for
   `http://` panels; both are already set. Updating APKs requires a stable
   signing key — see `docs/releasing.md`.
+- **Linux:** media_kit uses the system libmpv (Arch `mpv` package), so the
+  tarball/AUR package must depend on it. `window_manager` is initialised only on
+  Linux for fullscreen; Windows keeps the raw Win32 controller. Build the
+  release tarball with `tool/build_linux.sh`; Linux has no self-updater.
 - **Account-scoped user state:** favourites, watch progress and recents are
   stored per panel account (`origin|username` hash) and bind to the session in
   `AppModel`. Do not make them global again; switching panels must not expose

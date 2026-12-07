@@ -37,7 +37,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     with WidgetsBindingObserver {
   late final PlayerService _service = AppScope.read(context).player;
   late final AppModel _app = AppScope.read(context);
-  final FullscreenController _fullscreenController = FullscreenController();
+  final FullscreenController _fullscreenController =
+      createFullscreenController();
   RoguePlayer get _player => _service.player;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
 
@@ -611,8 +612,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_isDesktop) {
       AppLog.write('fullscreen -> $value');
       final ok = value
-          ? _fullscreenController.enter()
-          : _fullscreenController.exit();
+          ? await _fullscreenController.enter()
+          : await _fullscreenController.exit();
       if (ok && mounted) setState(() => _fullscreen = value);
       return;
     }
@@ -640,7 +641,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _fullscreen = false;
     if (_isDesktop) {
       AppLog.write('fullscreen -> false');
-      _fullscreenController.exit();
+      unawaited(_fullscreenController.exit());
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
