@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../core/app_log.dart';
 import '../core/fullscreen.dart';
 import '../core/seek_acceleration.dart';
+import '../core/subtitle_labels.dart';
 import '../data/models.dart';
 import '../state/app_model.dart';
 import '../state/player_service.dart';
@@ -349,6 +350,38 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  /// Language names where the stream provides them, with a numbered suffix
+  /// only when several tracks share the same label.
+  List<String> _subtitleLabels() {
+    final bases = <String>[];
+    for (var i = 0; i < _subtitleTracks.length; i++) {
+      final track = _subtitleTracks[i];
+      bases.add(
+        subtitleTrackLabel(
+          title: track.title,
+          language: track.language,
+          index: i,
+        ),
+      );
+    }
+    final counts = <String, int>{};
+    for (final base in bases) {
+      counts[base] = (counts[base] ?? 0) + 1;
+    }
+    final seen = <String, int>{};
+    final labels = <String>[];
+    for (final base in bases) {
+      if ((counts[base] ?? 0) <= 1) {
+        labels.add(base);
+        continue;
+      }
+      final next = (seen[base] ?? 0) + 1;
+      seen[base] = next;
+      labels.add('$base ($next)');
+    }
+    return labels;
+  }
+
   Future<void> _openSubtitleMenu() async {
     if (!_hasSubtitleTracks || _menuOpen) return;
     final box = _subtitlesFocus.context?.findRenderObject() as RenderBox?;
@@ -365,6 +398,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     // Don't let the overlay fade out underneath an open menu.
     _hideTimer?.cancel();
     _menuOpen = true;
+    final labels = _subtitleLabels();
     final selected = await showMenu<String>(
       context: context,
       position: position,
@@ -376,7 +410,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           PopupMenuItem(
             value: _subtitleTracks[i].id,
             child: _subtitleRow(
-              _subtitleTracks[i].label,
+              labels[i],
               _subtitleSelected(_subtitleTracks[i], i),
             ),
           ),

@@ -188,7 +188,8 @@ class Media3PlayerPlugin(private val context: Context) : MethodChannel.MethodCal
                 tracks.add(
                     mapOf(
                         "id" to id,
-                        "label" to (format.label ?: format.language ?: "Track ${tracks.size + 1}"),
+                        "title" to format.label,
+                        "language" to format.language,
                         "selected" to selected,
                     ),
                 )

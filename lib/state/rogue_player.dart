@@ -11,10 +11,11 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 /// A subtitle track exposed to the player UI, independent of the engine.
 class RogueSubtitleTrack {
-  const RogueSubtitleTrack({required this.id, required this.label});
+  const RogueSubtitleTrack({required this.id, this.title, this.language});
 
   final String id;
-  final String label;
+  final String? title;
+  final String? language;
 }
 
 /// Playback interface used by the player screen.
@@ -96,7 +97,8 @@ class MediaKitRoguePlayer implements RoguePlayer {
           result.add(
             RogueSubtitleTrack(
               id: track.id,
-              label: _trackLabel(track, result.length),
+              title: track.title,
+              language: track.language,
             ),
           );
         }
@@ -172,19 +174,6 @@ class MediaKitRoguePlayer implements RoguePlayer {
         ),
       ),
     );
-  }
-
-  String _trackLabel(SubtitleTrack track, int index) {
-    final title = (track.title ?? '').trim();
-    final language = (track.language ?? '').trim();
-    if (title.isNotEmpty &&
-        language.isNotEmpty &&
-        title.toLowerCase() != language.toLowerCase()) {
-      return '$title ($language)';
-    }
-    if (title.isNotEmpty) return title;
-    if (language.isNotEmpty) return language;
-    return 'Track ${index + 1}';
   }
 }
 
@@ -376,7 +365,8 @@ class Media3RoguePlayer implements RoguePlayer {
             tracks.add(
               RogueSubtitleTrack(
                 id: id,
-                label: raw['label']?.toString() ?? 'Track ${tracks.length + 1}',
+                title: raw['title']?.toString() ?? raw['label']?.toString(),
+                language: raw['language']?.toString(),
               ),
             );
           }
@@ -407,7 +397,11 @@ class Media3RoguePlayer implements RoguePlayer {
   bool _sameTracks(List<RogueSubtitleTrack> a, List<RogueSubtitleTrack> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (a[i].id != b[i].id || a[i].label != b[i].label) return false;
+      if (a[i].id != b[i].id ||
+          a[i].title != b[i].title ||
+          a[i].language != b[i].language) {
+        return false;
+      }
     }
     return true;
   }
