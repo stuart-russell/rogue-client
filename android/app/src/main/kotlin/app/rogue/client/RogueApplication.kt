@@ -22,6 +22,7 @@ class RogueApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val engine = FlutterEngine(this)
+        Media3PlayerPlugin(this).register(engine)
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint.createDefault(),
         )

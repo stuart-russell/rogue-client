@@ -1,41 +1,23 @@
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+import 'rogue_player.dart';
 
-/// One player and one video texture for the whole app lifetime.
+/// One player for the whole app lifetime.
 ///
-/// Creating a `Player`/`VideoController` per player screen churns the external
-/// OpenGL texture. That churn is what crashed the raster thread here:
-///
-///   GrDirectContext::flushAndSubmit  <- null context
-///   EmbedderExternalTextureGL::ResolveTextureSkia
-///   TextureLayer::Paint
-///
-/// Reusing a single texture means navigation only attaches/detaches the `Video`
-/// widget; the texture itself is created once and released at shutdown.
+/// Android uses ExoPlayer/Media3 with a direct SurfaceView; desktop keeps
+/// media_kit/libmpv. Reusing the player means navigation only attaches/detaches
+/// the video surface, and closing the Activity keeps the cached engine and
+/// player callbacks alive.
 class PlayerService {
-  Player? _player;
-  VideoController? _controller;
+  RoguePlayer? _player;
   bool _closed = false;
 
-  Player get player {
+  RoguePlayer get player {
     assert(!_closed, 'PlayerService used after dispose');
-    return _player ??= Player(
-      configuration: const PlayerConfiguration(
-        title: 'Rogue',
-        logLevel: MPVLogLevel.error,
-      ),
-    );
-  }
-
-  VideoController get controller {
-    assert(!_closed, 'PlayerService used after dispose');
-    _player ??= player;
-    return _controller ??= VideoController(_player!);
+    return _player ??= createRoguePlayer();
   }
 
   bool get initialised => _player != null;
 
-  /// Stops playback but keeps the texture alive between visits.
+  /// Stops playback but keeps the player and its surface usable between visits.
   Future<void> stop() async {
     try {
       await _player?.stop();
@@ -52,6 +34,5 @@ class PlayerService {
       // Best effort at shutdown.
     }
     _player = null;
-    _controller = null;
   }
 }

@@ -33,10 +33,11 @@ Future<Color?> accentFromArtwork(String? url) async {
   }
 }
 
-/// Blurred artwork with an accent glow, used behind detail pages.
+/// Softly blurred artwork with an accent glow, used behind detail pages.
 ///
-/// The scrim is intentionally strong: fully opaque by ~58% of the height, so
-/// body copy sits on the app background rather than on the poster.
+/// The artwork stays faint so copy remains readable, but it is bright enough
+/// to read as an image rather than a colour wash. A vertical scrim blends it
+/// into the app background towards the bottom of the page.
 class AmbientBackdrop extends StatelessWidget {
   const AmbientBackdrop({
     super.key,
@@ -60,27 +61,27 @@ class AmbientBackdrop extends StatelessWidget {
               Positioned.fill(
                 child: performance
                     ? Opacity(
-                        opacity: 0.18,
+                        opacity: 0.22,
                         child: CachedNetworkImage(
                           imageUrl: image!,
                           fit: BoxFit.cover,
-                          memCacheWidth: 480,
+                          memCacheWidth: 720,
                           placeholder: (_, _) => const SizedBox.shrink(),
                           errorWidget: (_, _, _) => const SizedBox.shrink(),
                         ),
                       )
                     : ImageFiltered(
                         imageFilter: ImageFilter.blur(
-                          sigmaX: 46,
-                          sigmaY: 46,
+                          sigmaX: 22,
+                          sigmaY: 22,
                           tileMode: TileMode.decal,
                         ),
                         child: Opacity(
-                          opacity: 0.45,
+                          opacity: 0.36,
                           child: CachedNetworkImage(
                             imageUrl: image!,
                             fit: BoxFit.cover,
-                            memCacheWidth: 480,
+                            memCacheWidth: 720,
                             placeholder: (_, _) => const SizedBox.shrink(),
                             errorWidget: (_, _, _) => const SizedBox.shrink(),
                           ),
@@ -102,12 +103,12 @@ class AmbientBackdrop extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    AppColors.background.withValues(alpha: 0.35),
-                    AppColors.background.withValues(alpha: 0.88),
+                    AppColors.background.withValues(alpha: 0.48),
+                    AppColors.background.withValues(alpha: 0.8),
                     AppColors.background,
                     AppColors.background,
                   ],
-                  stops: const [0.0, 0.34, 0.6, 1.0],
+                  stops: const [0.0, 0.42, 0.72, 1.0],
                 ),
               ),
             ),

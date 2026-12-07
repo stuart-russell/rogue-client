@@ -5,14 +5,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../core/app_log.dart';
 import '../core/fullscreen.dart';
+import '../core/seek_acceleration.dart';
 import '../data/models.dart';
 import '../state/app_model.dart';
 import '../state/player_service.dart';
+import '../state/rogue_player.dart';
 import '../theme.dart';
 import 'focus_ring.dart';
 import 'focusable_tap.dart';
@@ -37,8 +37,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   late final PlayerService _service = AppScope.read(context).player;
   late final AppModel _app = AppScope.read(context);
   final FullscreenController _fullscreenController = FullscreenController();
-  Player get _player => _service.player;
-  VideoController get _controller => _service.controller;
+  RoguePlayer get _player => _service.player;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   late int _index = widget.initialIndex.clamp(0, widget.playlist.length - 1);
@@ -57,7 +56,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Timer? _feedbackTimer;
   int? _feedbackSeconds;
   bool _scrubbing = false;
-  List<SubtitleTrack> _subtitleTracks = const [];
+  List<RogueSubtitleTrack> _subtitleTracks = const [];
   String? _activeSubtitleId;
   DateTime _lastProgressWrite = DateTime.fromMillisecondsSinceEpoch(0);
   final FocusScopeNode _playerFocus = FocusScopeNode(debugLabel: 'player');
@@ -76,6 +75,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _seekBarFocused = false;
   bool _menuOpen = false;
   DateTime _lastSeekKeyAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _seekHoldStarted;
+  int _seekHoldDirection = 0;
   final FocusNode _playPauseFocus = FocusNode(debugLabel: 'player-play-pause');
 
   PlayableMedia get _current => widget.playlist[_index];
@@ -89,7 +90,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// mpv reports `auto` when it picked the first track itself; treat that as
   /// "track 0 is showing" so the menu matches the picture.
-  bool _subtitleSelected(SubtitleTrack track, int index) =>
+  bool _subtitleSelected(RogueSubtitleTrack track, int index) =>
       _activeSubtitleId == track.id ||
       (_activeSubtitleId == 'auto' && index == 0);
   bool get _hasSubtitleTracks => _subtitleTracks.isNotEmpty;
@@ -120,45 +121,45 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _bindStreams() {
     _subscriptions.add(
-      _player.stream.playing.listen((value) {
+      _player.playing.listen((value) {
         if (_disposed) return;
         setState(() => _playing = value);
       }),
     );
     _subscriptions.add(
-      _player.stream.buffering.listen((value) {
+      _player.buffering.listen((value) {
         if (_disposed) return;
         setState(() => _buffering = value);
       }),
     );
     _subscriptions.add(
-      _player.stream.position.listen((value) {
+      _player.position.listen((value) {
         if (_disposed || _scrubbing) return;
         setState(() => _position = value);
         _recordProgress();
       }),
     );
     _subscriptions.add(
-      _player.stream.duration.listen((value) {
+      _player.duration.listen((value) {
         if (_disposed) return;
         setState(() => _duration = value);
       }),
     );
     _subscriptions.add(
-      _player.stream.volume.listen((value) {
+      _player.volume.listen((value) {
         if (_disposed) return;
         setState(() => _volume = value.clamp(0, 100));
       }),
     );
     _subscriptions.add(
-      _player.stream.error.listen((value) {
+      _player.error.listen((value) {
         if (_disposed) return;
         setState(() => _error = value);
       }),
     );
     // Netflix-style auto-advance: finished episode -> next in the playlist.
     _subscriptions.add(
-      _player.stream.completed.listen((done) {
+      _player.completed.listen((done) {
         if (_disposed || !done) return;
         _recordProgress(force: true);
         if (_isLive || !_hasNext) return;
@@ -167,19 +168,16 @@ class _PlayerScreenState extends State<PlayerScreen>
       }),
     );
     _subscriptions.add(
-      _player.stream.tracks.listen((tracks) {
+      _player.subtitleTracks.listen((tracks) {
         if (_disposed) return;
-        final subtitles = tracks.subtitle
-            .where((track) => track.id != 'no' && track.id != 'auto')
-            .toList(growable: false);
-        setState(() => _subtitleTracks = subtitles);
-        AppLog.write('subtitle tracks: ${subtitles.length}');
+        setState(() => _subtitleTracks = tracks);
+        AppLog.write('subtitle tracks: ${tracks.length}');
       }),
     );
     _subscriptions.add(
-      _player.stream.track.listen((track) {
+      _player.activeSubtitleId.listen((id) {
         if (_disposed) return;
-        setState(() => _activeSubtitleId = track.subtitle.id);
+        setState(() => _activeSubtitleId = id);
       }),
     );
   }
@@ -202,7 +200,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         ? startAt
         : null;
     try {
-      await _player.open(Media(media.url, start: resumeAt), play: true);
+      await _player.open(media.url, start: resumeAt, play: true);
       await _player.setVolume(_volume);
       if (resumeAt != null) {
         AppLog.write('resumed at ${resumeAt.inSeconds}s "${media.title}"');
@@ -239,6 +237,41 @@ class _PlayerScreenState extends State<PlayerScreen>
     _app.progress.record(id, _position, _duration, completionSlack: slack);
   }
 
+  static const _seekRepeatGap = Duration(milliseconds: 120);
+
+  /// Jump size for a seek key press/repeat, or null when a repeat should be
+  /// swallowed by the throttle.
+  ///
+  /// A fresh press and each new tap seek 10 s and restart the acceleration;
+  /// repeats grow with how long the key has been held.
+  int? _heldSeekStep(int direction, {required bool repeat}) {
+    final now = DateTime.now();
+    if (!repeat ||
+        _seekHoldDirection != direction ||
+        _seekHoldStarted == null) {
+      _seekHoldDirection = direction;
+      _seekHoldStarted = now;
+      _lastSeekKeyAt = now;
+      return 10;
+    }
+    if (now.difference(_lastSeekKeyAt) < _seekRepeatGap) return null;
+    _lastSeekKeyAt = now;
+    return seekStepSeconds(now.difference(_seekHoldStarted!));
+  }
+
+  void _resetSeekHold() {
+    _seekHoldDirection = 0;
+    _seekHoldStarted = null;
+  }
+
+  bool _isSeekKey(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.arrowLeft ||
+      key == LogicalKeyboardKey.arrowRight ||
+      key == LogicalKeyboardKey.keyJ ||
+      key == LogicalKeyboardKey.keyL ||
+      key == LogicalKeyboardKey.mediaRewind ||
+      key == LogicalKeyboardKey.mediaFastForward;
+
   /// Skip ±[seconds] for VOD, clamped to the media. No-op for live streams.
   void _seekRelative(int seconds) {
     if (_isLive || _duration == Duration.zero) return;
@@ -265,37 +298,20 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _toggleSubtitles() async {
     if (!_hasSubtitleTracks) return;
     if (_subtitlesOn) {
-      await _player.setSubtitleTrack(SubtitleTrack.no());
+      await _player.setSubtitleTrack(null);
     } else {
-      await _player.setSubtitleTrack(_subtitleTracks.first);
+      await _player.setSubtitleTrack(_subtitleTracks.first.id);
     }
     _showControls();
   }
 
   Future<void> _selectSubtitle(String id) async {
     if (id == 'off') {
-      await _player.setSubtitleTrack(SubtitleTrack.no());
+      await _player.setSubtitleTrack(null);
     } else {
-      final track = _subtitleTracks.firstWhere(
-        (candidate) => candidate.id == id,
-        orElse: () => _subtitleTracks.first,
-      );
-      await _player.setSubtitleTrack(track);
+      await _player.setSubtitleTrack(id);
     }
     _showControls();
-  }
-
-  String _trackLabel(SubtitleTrack track, int index) {
-    final title = (track.title ?? '').trim();
-    final language = (track.language ?? '').trim();
-    if (title.isNotEmpty &&
-        language.isNotEmpty &&
-        title.toLowerCase() != language.toLowerCase()) {
-      return '$title ($language)';
-    }
-    if (title.isNotEmpty) return title;
-    if (language.isNotEmpty) return language;
-    return 'Track ${index + 1}';
   }
 
   Widget _subtitleButton() {
@@ -360,7 +376,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           PopupMenuItem(
             value: _subtitleTracks[i].id,
             child: _subtitleRow(
-              _trackLabel(_subtitleTracks[i], i),
+              _subtitleTracks[i].label,
               _subtitleSelected(_subtitleTracks[i], i),
             ),
           ),
@@ -643,6 +659,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     final seconds = _feedbackSeconds;
     if (seconds == null) return const SizedBox.shrink();
     final forward = seconds > 0;
+    final magnitude = seconds.abs();
+    final icon = magnitude >= 60
+        ? (forward ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded)
+        : magnitude >= 30
+        ? (forward ? Icons.forward_30_rounded : Icons.replay_30_rounded)
+        : (forward ? Icons.forward_10_rounded : Icons.replay_10_rounded);
     return IgnorePointer(
       child: Align(
         alignment: Alignment(forward ? 0.42 : -0.42, 0),
@@ -663,14 +685,10 @@ class _PlayerScreenState extends State<PlayerScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  forward ? Icons.forward_10_rounded : Icons.replay_10_rounded,
-                  size: 30,
-                  color: Colors.white,
-                ),
+                Icon(icon, size: 30, color: Colors.white),
                 const SizedBox(height: 4),
                 Text(
-                  forward ? '+10s' : '−10s',
+                  '${forward ? '+' : '−'}${seekStepLabel(magnitude)}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: Colors.white70,
@@ -732,6 +750,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) {
+      if (_isSeekKey(event.logicalKey)) _resetSeekHold();
+      return KeyEventResult.ignored;
+    }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
@@ -822,12 +844,14 @@ class _PlayerScreenState extends State<PlayerScreen>
       case LogicalKeyboardKey.arrowLeft:
       case LogicalKeyboardKey.keyJ:
       case LogicalKeyboardKey.mediaRewind:
-        _seekRelative(-10);
+        final step = _heldSeekStep(-1, repeat: event is KeyRepeatEvent);
+        if (step != null) _seekRelative(-step);
         return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowRight:
       case LogicalKeyboardKey.keyL:
       case LogicalKeyboardKey.mediaFastForward:
-        _seekRelative(10);
+        final step = _heldSeekStep(1, repeat: event is KeyRepeatEvent);
+        if (step != null) _seekRelative(step);
         return KeyEventResult.handled;
       case LogicalKeyboardKey.keyK:
         _player.playOrPause();
@@ -891,27 +915,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                               details.localPosition,
                               constraints.maxWidth,
                             ),
-                      child: Video(
-                        controller: _controller,
-                        controls: NoVideoControls,
-                        fit: BoxFit.contain,
-                        fill: Colors.black,
-                        subtitleViewConfiguration:
-                            const SubtitleViewConfiguration(
-                              padding: EdgeInsets.fromLTRB(28, 0, 28, 96),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 20,
-                                height: 1.35,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                                shadows: [
-                                  Shadow(blurRadius: 10, color: Colors.black87),
-                                  Shadow(blurRadius: 2, color: Colors.black),
-                                ],
-                              ),
-                            ),
-                      ),
+                      child: _player.buildVideo(context),
                     ),
                   ),
                   if (_buffering && _error == null)
@@ -1313,26 +1317,25 @@ class _PlayerScreenState extends State<PlayerScreen>
           }
         },
         onKeyEvent: (node, event) {
+          if (event is KeyUpEvent) {
+            _resetSeekHold();
+            return KeyEventResult.ignored;
+          }
           if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
             return KeyEventResult.ignored;
           }
-          if (event.logicalKey != LogicalKeyboardKey.arrowLeft &&
-              event.logicalKey != LogicalKeyboardKey.arrowRight) {
+          final key = event.logicalKey;
+          if (key != LogicalKeyboardKey.arrowLeft &&
+              key != LogicalKeyboardKey.arrowRight) {
             // Up/down and Back bubble so focus can leave the seek bar.
             return KeyEventResult.ignored;
           }
-          // Holding the key seeks repeatedly, but slower than the remote's
-          // key-repeat rate so it doesn't fly through the film.
-          final now = DateTime.now();
-          if (event is KeyRepeatEvent &&
-              now.difference(_lastSeekKeyAt) <
-                  const Duration(milliseconds: 160)) {
-            return KeyEventResult.handled;
-          }
-          _lastSeekKeyAt = now;
-          _seekRelative(
-            event.logicalKey == LogicalKeyboardKey.arrowLeft ? -10 : 10,
+          final direction = key == LogicalKeyboardKey.arrowLeft ? -1 : 1;
+          final step = _heldSeekStep(
+            direction,
+            repeat: event is KeyRepeatEvent,
           );
+          if (step != null) _seekRelative(direction * step);
           _scheduleHide();
           return KeyEventResult.handled;
         },

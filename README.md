@@ -3,7 +3,7 @@
 An independent, ad-free IPTV client for **Xtream Codes** panels — a cleaner
 replacement for the white-label Android app that ships with a subscription.
 
-Flutter 3.47 · Windows desktop + Android (phone/TV) · MediaKit (libmpv) playback.
+Flutter 3.47 · Windows desktop + Android (phone/TV) · MediaKit (libmpv) on Windows, Media3/ExoPlayer on Android.
 
 ## What it talks to
 
@@ -121,8 +121,9 @@ touch it.
   and reopens when focus returns, and the whole UI is scaled to 90% to fit more
   on screen. Closing and reopening Rogue keeps its place, and the guide
   refreshes itself when you return. On TV, Back steps out of the guide
-  (channels → categories → sidebar) and asks before exiting the app. TV and
-  desktop keep the 12-hour timeline.
+  (channels → categories → sidebar) and asks before exiting the app; choosing a
+  category with OK moves focus into the channel grid. TV and desktop keep the
+  12-hour timeline.
 - **Movies / Series** — responsive poster grids, category chips, local search, and
   detail pages with full-bleed artwork, an artwork-tinted ambient glow and a
   strong scrim for readability. Series have a season selector and play a whole
@@ -130,13 +131,7 @@ touch it.
 - **Search** — instant on-device filtering across live, movies and series, with
   punctuation-insensitive matching (`S.W.A.T` = `swat`, `Tom & Jerry` = `tom and
   jerry`, `Grey's Anatomy` = `greys anatomy`).
-- **Player** — MediaKit/libmpv (TS, HLS, HEVC, AC3), auto-hiding controls,
-  Netflix-style seeking: ±10 s buttons, tap the left/right third, `←/→` or `J/L`,
-  a pop-up ±10 indicator, elapsed + remaining time, drag-to-scrub, and
-  auto-advance to the next episode. On TV, `OK` opens the controls and the D-pad
-  moves between them; the seek bar seeks in 10 s steps. A **CC menu** lists
-  embedded subtitle tracks and follows mpv's auto-selection; `C` toggles
-  captions.
+- **Player** — Android uses ExoPlayer/Media3 with a direct SurfaceView for native 4K; Windows uses MediaKit/libmpv. TS, HLS, HEVC, AC3, auto-hiding controls, Netflix-style seeking: ±10 s buttons, tap the left/right third, `←/→` or `J/L`, a pop-up ±10 indicator, elapsed + remaining time, drag-to-scrub, and auto-advance to the next episode. On TV, `OK` opens the controls and the D-pad moves between them; the seek bar seeks in 10 s steps. A **CC menu** lists embedded subtitle tracks; `C` toggles captions.
 - **Recents** — last five channels, films and series played, with relative
   timestamps. Right-click / long-press (hold OK on TV) an entry to remove just
   that one; **Clear** wipes the list.
@@ -153,7 +148,9 @@ touch it.
   surfaces, borders, accents and text colours in `theme.dart` (`kPalettes`).
 - **Performance mode** — optional switch for low-power TVs: releases the guide
   preview decoder/texture, skips artwork-derived accents and blurred backdrops,
-  and uses cheaper splashes. Everything else keeps working.
+  and uses cheaper splashes. Everything else keeps working. Android playback
+  itself uses the native Media3 surface path, so 4K titles stay at native
+  resolution.
 - **Watch progress** — stored per movie/episode, shown as bars and ticks, with
   `Resume` / `From start` prompts. Items finish with under 1 min left for episodes
   and under 5 min for films; right-click an episode or poster (hold OK on TV)
@@ -303,7 +300,7 @@ agents. `tool/check.ps1` runs formatting, the analyzer and the test suite.
 ```powershell
 .\tool\build_windows.ps1   # release build (keeps the icon font intact)
 flutter analyze            # clean
-flutter test               # 107 tests: parsing, XMLTV, portals, favourites, recents,
+flutter test               # 124 tests: parsing, XMLTV, portals, favourites, recents,
                            # themes, updates, progress, resume UI, shell, focus, TV input
 dart run tool\smoke_api.dart   # client against a throwaway local HTTP panel
 ```

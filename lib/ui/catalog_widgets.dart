@@ -5,6 +5,7 @@ import '../state/app_model.dart';
 import '../state/catalog_controller.dart';
 import '../core/app_log.dart';
 import '../theme.dart';
+import 'catalog_sort.dart';
 import 'focusable_tap.dart';
 import 'player_screen.dart';
 import 'responsive.dart';
@@ -351,6 +352,121 @@ class CategoryChips extends StatelessWidget {
             onTap: () => onSelected(isAll ? null : category!.id),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Compact dropdown that sets the grid order. Anchored next to the category
+/// chips so the current choice stays visible on TV.
+class SortMenuButton extends StatelessWidget {
+  const SortMenuButton({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final CatalogSort value;
+  final ValueChanged<CatalogSort> onChanged;
+
+  static const _icons = {
+    CatalogSort.newest: Icons.schedule_rounded,
+    CatalogSort.title: Icons.sort_by_alpha_rounded,
+    CatalogSort.rating: Icons.star_rounded,
+  };
+
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        box.localToGlobal(Offset.zero, ancestor: overlay),
+        box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
+      ),
+      Offset.zero & overlay.size,
+    );
+    final choice = await showMenu<CatalogSort>(
+      context: context,
+      position: position,
+      color: AppColors.surfaceHigh,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      constraints: const BoxConstraints(minWidth: 190, maxWidth: 260),
+      items: [
+        for (final option in CatalogSort.values)
+          PopupMenuItem<CatalogSort>(
+            value: option,
+            child: Row(
+              children: [
+                Icon(
+                  _icons[option],
+                  size: 17,
+                  color: option == value
+                      ? AppColors.accent
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  option.label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: option == value
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: AppColors.text,
+                  ),
+                ),
+                if (option == value) ...[
+                  const Spacer(),
+                  Icon(Icons.check_rounded, size: 16, color: AppColors.accent),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+    if (choice != null && choice != value) onChanged(choice);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Builder(
+      builder: (context) => FocusableTap(
+        onTap: () => _open(context),
+        builder: (context, focused) => Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          decoration: BoxDecoration(
+            color: focused ? AppColors.surfaceHigh : AppColors.surface,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: focused
+                  ? AppColors.accent.withValues(alpha: 0.8)
+                  : AppColors.border,
+              width: focused ? 1.6 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.swap_vert_rounded,
+                size: 16,
+                color: focused ? AppColors.text : AppColors.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                value.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: focused ? AppColors.text : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

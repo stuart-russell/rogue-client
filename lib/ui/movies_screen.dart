@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/search_text.dart';
 import '../state/app_model.dart';
 import '../state/catalog_controller.dart';
+import 'catalog_sort.dart';
 import 'catalog_widgets.dart';
 import 'detail_screens.dart';
 import 'favourites_actions.dart';
@@ -20,6 +21,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
   final _search = TextEditingController();
   int? _categoryId;
   String _query = '';
+  CatalogSort _sort = CatalogSort.newest;
 
   @override
   void dispose() {
@@ -38,6 +40,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
           .where((m) => matchesSearch(m.name, _query))
           .toList(growable: false);
     }
+    movies = sortMovies(movies, _sort);
 
     final categories = catalog.categoriesFor(CatalogSegment.vod);
     final ready = catalog.countFor(CatalogSegment.vod, null) > 0;
@@ -71,12 +74,24 @@ class _MoviesScreenState extends State<MoviesScreen> {
                   onChanged: (value) => setState(() => _query = value.trim()),
                 ),
                 const SizedBox(height: 10),
-                CategoryChips(
-                  categories: categories,
-                  total: catalog.countFor(CatalogSegment.vod, null),
-                  selected: _categoryId,
-                  countFor: (id) => catalog.countFor(CatalogSegment.vod, id),
-                  onSelected: (id) => setState(() => _categoryId = id),
+                Row(
+                  children: [
+                    Expanded(
+                      child: CategoryChips(
+                        categories: categories,
+                        total: catalog.countFor(CatalogSegment.vod, null),
+                        selected: _categoryId,
+                        countFor: (id) =>
+                            catalog.countFor(CatalogSegment.vod, id),
+                        onSelected: (id) => setState(() => _categoryId = id),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SortMenuButton(
+                      value: _sort,
+                      onChanged: (value) => setState(() => _sort = value),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 Expanded(

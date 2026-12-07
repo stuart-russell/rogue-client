@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'account_scope.dart';
+
 /// How far through one movie or episode the user got.
 class WatchEntry {
   const WatchEntry({
@@ -46,19 +48,27 @@ class WatchEntry {
   );
 }
 
-/// Persisted watch positions, keyed by `vod:<id>` / `ep:<id>`.
+/// Persisted watch positions, keyed by `vod:<id>` / `ep:<id>` and scoped to a
+/// panel account.
 class WatchProgress extends ChangeNotifier {
+  WatchProgress([this._directory]);
+
   final Map<String, WatchEntry> _entries = {};
+  final Directory? _directory;
   File? _file;
+  String? _scope;
   Timer? _saveTimer;
   bool _dirty = false;
   bool _loaded = false;
 
   bool get loaded => _loaded;
 
+  /// Backwards-compatible unscoped load. Production code uses [bind].
   Future<void> load() async {
     try {
-      await _load().timeout(const Duration(seconds: 3));
+      final dir = await _directoryPath();
+      _file = File('${dir.path}${Platform.pathSeparator}watch_progress.json');
+      if (await _file!.exists()) await _read(_file!);
     } catch (_) {
       // Progress is best-effort; never block startup on it.
     } finally {
@@ -67,19 +77,45 @@ class WatchProgress extends ChangeNotifier {
     }
   }
 
-  Future<void> _load() async {
-    final dir = await getApplicationSupportDirectory();
-    _file = File('${dir.path}${Platform.pathSeparator}watch_progress.json');
-    if (!await _file!.exists()) return;
-    final decoded = jsonDecode(await _file!.readAsString());
-    if (decoded is! Map) return;
-    for (final entry in decoded.entries) {
-      final key = entry.key;
-      final value = entry.value;
-      if (key is String && value is Map) {
-        _entries[key] = WatchEntry.fromJson(value.cast<String, dynamic>());
-      }
+  /// Loads progress for [scope]. Passing null flushes and clears the store.
+  Future<void> bind(String? scope) async {
+    if (_scope == scope) return;
+    await flush();
+    _scope = scope;
+    _entries.clear();
+    _file = null;
+    _dirty = false;
+    _loaded = false;
+
+    if (scope == null || scope.isEmpty) {
+      _loaded = true;
+      notifyListeners();
+      return;
     }
+
+    try {
+      final dir = await _directoryPath();
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}watch_progress_${scopeHash(scope)}.json',
+      );
+      final legacy = File(
+        '${dir.path}${Platform.pathSeparator}watch_progress.json',
+      );
+      if (!await file.exists() && await legacy.exists()) {
+        await legacy.rename(file.path);
+      }
+      _file = file;
+      if (await file.exists()) await _read(file);
+    } catch (_) {
+      // Keep the empty state; the next mutation recreates the file.
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<Directory> _directoryPath() async {
+    if (_directory != null) return _directory;
+    return getApplicationSupportDirectory();
   }
 
   WatchEntry? entryFor(String? id) => id == null ? null : _entries[id];
@@ -172,6 +208,23 @@ class WatchProgress extends ChangeNotifier {
   Future<void> flush() async {
     _saveTimer?.cancel();
     await _save();
+  }
+
+  Future<void> _read(File file) async {
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map) return;
+    // A previous build wrapped the map in
+    // {v: 2, items: ...}. Read that shape too, but ignore its tombstones.
+    final items = decoded['v'] is num ? decoded['items'] : decoded;
+    if (items is! Map) return;
+    for (final entry in items.entries) {
+      final value = entry.value;
+      if (value is Map) {
+        _entries[entry.key.toString()] = WatchEntry.fromJson(
+          value.cast<String, dynamic>(),
+        );
+      }
+    }
   }
 
   Future<void> _save() async {

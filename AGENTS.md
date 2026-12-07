@@ -33,7 +33,7 @@ agents. Read it before changing code; follow the links for depth.
 
 ```powershell
 flutter pub get
-tool/check.ps1                 # format check + analyze + test (107 tests)
+tool/check.ps1                 # format check + analyze + test (124 tests)
 flutter run -d windows         # debug on the desktop
 dart run tool/mock_panel.dart  # local fake panel at http://127.0.0.1:8099
 ```
@@ -106,13 +106,25 @@ Conventions you must follow:
 - **Android:** release manifests need `INTERNET` and cleartext traffic for
   `http://` panels; both are already set. Updating APKs requires a stable
   signing key — see `docs/releasing.md`.
+- **Account-scoped user state:** favourites, watch progress and recents are
+  stored per panel account (`origin|username` hash) and bind to the session in
+  `AppModel`. Do not make them global again; switching panels must not expose
+  another account's data.
 - **TV performance:** `PreferencesController.performanceMode` releases the guide
   preview (`PreviewPlayer.release`), skips `accentFromArtwork`/`AmbientBackdrop`
-  blur and uses `NoSplash`. Keep expensive new effects behind this flag.
+  blur and uses `NoSplash`. Keep expensive new effects behind this flag. While
+  the guide is loading in performance mode the shell covers itself with
+  `BlockingLoadingOverlay` (`ui/loading_overlay.dart`): guide parsing and cache
+  writes are foreground work, and interacting with the janky UI underneath is
+  worse than waiting.
+- **Android video output:** the old `installAndroidVideoCap` approach was
+  removed with the Media3 move. Do not reintroduce it; Android video is a
+  native ExoPlayer SurfaceView now.
 - **TV focus:** the shell must not wrap content in a full-size focusable node
   (it traps directional traversal), and hidden `IndexedStack` tabs use
   `ExcludeFocus`. Use `isTv(context)` (Android + width >= 900) when a page needs
-  less vertical chrome than desktop (series detail shortens its banner). On TV
+  TV-specific sizing (detail pages shrink posters and padding; the player and
+  guide change their controls). On TV
   the sidebar collapses to a 64 px icon rail while focus is in the page and
   reopens when focus returns; `HomeShell` tracks the rail/content keys for this.
   The whole TV UI is wrapped in `TvScale` (0.9) so more rows and posters fit.
@@ -128,7 +140,19 @@ Conventions you must follow:
   between `FocusNode`s instead of relying on traversal around the full-width
   seek bar. Hidden controls are `ExcludeFocus`ed and focus returns to a dedicated
   video-surface node; otherwise the focus scope re-focuses a hidden button and
-  OK silently toggles playback. The seek bar itself handles ±10 s.
+  OK silently toggles playback. The seek bar itself handles ±10 s; holding the
+  key accelerates the jump (`core/seek_acceleration.dart`) so long films can be
+  crossed quickly.
+- **Android player:** `Media3PlayerPlugin.kt` (registered in
+  `RogueApplication`) owns one ExoPlayer/Media3 instance;
+  `Media3RoguePlayer.buildVideo` uses `PlatformViewLink` +
+  `AndroidViewSurface` (hybrid composition) so the SurfaceView keeps native 4K
+  output while Flutter owns focus and the controls. Do not replace it with a
+  plain `AndroidView`: texture-layer composition stole Android input focus and
+  the remote stopped working. The stream request uses the `Lavf/60.16.100`
+  user agent because the panel rejects default agents. Desktop keeps
+  media_kit/libmpv via `MediaKitRoguePlayer`; the guide preview remains
+  media_kit.
 - **Android engine lifetime:** `RogueApplication` caches one Flutter engine and
   `MainActivity` does not destroy it with the host. The app-lifetime media_kit
   player must never outlive the Dart isolate: destroying the engine while libmpv

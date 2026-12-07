@@ -168,6 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _kv('Panel timezone', account!.timezone!),
                   ]),
                   const SizedBox(height: 14),
+                  const SizedBox(height: 14),
                   _section('Playback', [
                     Text(
                       'Live streams are served as raw MPEG-TS or HLS. If a channel fails to start, or seeking on catch-up misbehaves, try the other format.',

@@ -47,6 +47,7 @@ class LiveGuideScreenState extends State<LiveGuideScreen>
   final _preview = PreviewPlayer();
   final _categoryKey = GlobalKey();
   final _categoryFocus = FocusNode(debugLabel: 'guide-category');
+  final _gridFocus = FocusNode(debugLabel: 'guide-grid');
 
   int? _categoryId;
   int? _selectedId;
@@ -128,6 +129,7 @@ class LiveGuideScreenState extends State<LiveGuideScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _categoryFocus.dispose();
+    _gridFocus.dispose();
     _clock?.cancel();
     _search.dispose();
     _horizontal.dispose();
@@ -468,10 +470,25 @@ class LiveGuideScreenState extends State<LiveGuideScreen>
                           (id) => catalog.countFor(CatalogSegment.live, id),
                         ),
                         selected: _categoryId,
-                        onSelected: (id) => setState(() {
-                          _categoryId = id;
-                          _selectedId = null;
-                        }),
+                        onSelected: (id) {
+                          setState(() {
+                            _categoryId = id;
+                            _selectedId = null;
+                          });
+                          if (_channelScroll.hasClients) {
+                            _channelScroll.jumpTo(0);
+                          }
+                          // OK on a category moves into the channel grid, the
+                          // next navigation layer, instead of leaving focus on
+                          // the (now re-targeted) category row.
+                          if (isTv(context)) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted && _gridFocus.context != null) {
+                                _gridFocus.requestFocus();
+                              }
+                            });
+                          }
+                        },
                       ),
                       Expanded(
                         child: Column(
@@ -709,6 +726,7 @@ class LiveGuideScreenState extends State<LiveGuideScreen>
                       itemCount: channels.length,
                       itemBuilder: (context, index) => _ChannelRow(
                         channel: channels[index],
+                        focusNode: index == 0 ? _gridFocus : null,
                         selected:
                             selected != null &&
                             channels[index].streamId == selected.streamId,
@@ -1034,16 +1052,19 @@ class _ChannelRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onContextMenu,
+    this.focusNode,
   });
 
   final LiveStream channel;
   final bool selected;
   final VoidCallback onTap;
   final ValueChanged<Offset> onContextMenu;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
     return FocusableTap(
+      focusNode: focusNode,
       onTap: onTap,
       onLongPressStart: (details) => onContextMenu(details.globalPosition),
       onSecondaryTapUp: (details) => onContextMenu(details.globalPosition),

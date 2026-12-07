@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'account_scope.dart';
+
 enum RecentType { live, vod, series }
 
 class RecentItem {
@@ -54,20 +56,28 @@ class RecentItem {
   }
 }
 
-/// Recently played channels, films and series, capped at [perTypeLimit] each.
+/// Recently played channels, films and series, capped at [perTypeLimit] each
+/// and scoped to one panel account.
 class RecentsStore extends ChangeNotifier {
+  RecentsStore([this._directory]);
+
   static const int perTypeLimit = 5;
 
   final Map<String, RecentItem> _items = {};
+  final Directory? _directory;
   File? _file;
+  String? _scope;
   bool _loaded = false;
 
   bool get loaded => _loaded;
   bool get isEmpty => _items.isEmpty;
 
+  /// Backwards-compatible unscoped load. Production code uses [bind].
   Future<void> load() async {
     try {
-      await _load().timeout(const Duration(seconds: 3));
+      final dir = await _directoryPath();
+      _file = File('${dir.path}${Platform.pathSeparator}recents.json');
+      if (await _file!.exists()) await _read(_file!);
     } catch (_) {
       // Recents are best-effort.
     } finally {
@@ -76,16 +86,41 @@ class RecentsStore extends ChangeNotifier {
     }
   }
 
-  Future<void> _load() async {
-    final dir = await getApplicationSupportDirectory();
-    _file = File('${dir.path}${Platform.pathSeparator}recents.json');
-    if (!await _file!.exists()) return;
-    final decoded = jsonDecode(await _file!.readAsString());
-    if (decoded is! Map) return;
-    for (final entry in decoded.entries) {
-      final item = RecentItem.fromJson(entry.value);
-      if (item != null) _items[item.key] = item;
+  /// Loads recents for [scope]. Passing null clears the store.
+  Future<void> bind(String? scope) async {
+    if (_scope == scope) return;
+    _scope = scope;
+    _items.clear();
+    _file = null;
+    _loaded = false;
+
+    if (scope == null || scope.isEmpty) {
+      _loaded = true;
+      notifyListeners();
+      return;
     }
+
+    try {
+      final dir = await _directoryPath();
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}recents_${scopeHash(scope)}.json',
+      );
+      final legacy = File('${dir.path}${Platform.pathSeparator}recents.json');
+      if (!await file.exists() && await legacy.exists()) {
+        await legacy.rename(file.path);
+      }
+      _file = file;
+      if (await file.exists()) await _read(file);
+    } catch (_) {
+      // Keep the empty state; the next mutation recreates the file.
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<Directory> _directoryPath() async {
+    if (_directory != null) return _directory;
+    return getApplicationSupportDirectory();
   }
 
   List<RecentItem> of(RecentType type) {
@@ -120,6 +155,19 @@ class RecentsStore extends ChangeNotifier {
     if (_items.remove(key) == null) return;
     notifyListeners();
     await _save();
+  }
+
+  Future<void> _read(File file) async {
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map) return;
+    // A previous build wrapped the map in
+    // {v: 2, items: ...}. Read that shape too, but ignore its tombstones.
+    final items = decoded['v'] is num ? decoded['items'] : decoded;
+    if (items is! Map) return;
+    for (final entry in items.entries) {
+      final item = RecentItem.fromJson(entry.value);
+      if (item != null) _items[item.key] = item;
+    }
   }
 
   Future<void> _save() async {

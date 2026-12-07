@@ -49,3 +49,6 @@ app.*.map.json
 
 # Local build zips / manifests
 /dist/
+
+# Local OAuth client credentials (never commit)
+.dart_defines.local.json

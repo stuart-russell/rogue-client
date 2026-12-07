@@ -106,11 +106,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           CustomScrollView(
             slivers: [
               SliverAppBar(
-                expandedHeight: 400,
                 pinned: true,
                 backgroundColor: Colors.transparent,
                 forceMaterialTransparency: true,
                 surfaceTintColor: Colors.transparent,
+                flexibleSpace: const _TopScrim(),
                 leading: Padding(
                   padding: const EdgeInsets.all(8),
                   child: _RoundButton(
@@ -133,54 +133,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     ),
                   ),
                 ],
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (backdrop != null)
-                        performance
-                            ? CachedNetworkImage(
-                                imageUrl: backdrop,
-                                fit: BoxFit.cover,
-                                memCacheWidth: 900,
-                              )
-                            : ShaderMask(
-                                blendMode: BlendMode.dstIn,
-                                shaderCallback: (rect) => const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.white,
-                                    Colors.white,
-                                    Colors.transparent,
-                                  ],
-                                  stops: [0.0, 0.6, 1.0],
-                                ).createShader(rect),
-                                child: CachedNetworkImage(
-                                  imageUrl: backdrop,
-                                  fit: BoxFit.cover,
-                                  memCacheWidth: 1400,
-                                ),
-                              )
-                      else
-                        ColoredBox(color: AppColors.surfaceHigh),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              AppColors.background.withValues(alpha: 0.35),
-                              AppColors.background.withValues(alpha: 0.55),
-                              Colors.transparent,
-                            ],
-                            stops: const [0.0, 0.6, 1.0],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
               SliverToBoxAdapter(
                 child: Padding(
@@ -631,13 +583,11 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
           CustomScrollView(
             slivers: [
               SliverAppBar(
-                // A TV has far less vertical room than a desktop window; the
-                // tall banner otherwise pushes seasons/episodes off-screen.
-                expandedHeight: tv ? 200 : 380,
                 pinned: true,
                 backgroundColor: Colors.transparent,
                 forceMaterialTransparency: true,
                 surfaceTintColor: Colors.transparent,
+                flexibleSpace: const _TopScrim(),
                 leading: Padding(
                   padding: const EdgeInsets.all(8),
                   child: _RoundButton(
@@ -670,54 +620,6 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     ),
                   ),
                 ],
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (backdrop != null)
-                        performance
-                            ? CachedNetworkImage(
-                                imageUrl: backdrop,
-                                fit: BoxFit.cover,
-                                memCacheWidth: 900,
-                              )
-                            : ShaderMask(
-                                blendMode: BlendMode.dstIn,
-                                shaderCallback: (rect) => const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.white,
-                                    Colors.white,
-                                    Colors.transparent,
-                                  ],
-                                  stops: [0.0, 0.6, 1.0],
-                                ).createShader(rect),
-                                child: CachedNetworkImage(
-                                  imageUrl: backdrop,
-                                  fit: BoxFit.cover,
-                                  memCacheWidth: 1400,
-                                ),
-                              )
-                      else
-                        ColoredBox(color: AppColors.surfaceHigh),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              AppColors.background.withValues(alpha: 0.35),
-                              AppColors.background.withValues(alpha: 0.55),
-                              Colors.transparent,
-                            ],
-                            stops: const [0.0, 0.6, 1.0],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
               SliverToBoxAdapter(
                 child: Padding(
@@ -1200,6 +1102,28 @@ class _SeasonProgressBadge extends StatelessWidget {
                 color: AppColors.success,
               ),
             ),
+    );
+  }
+}
+
+/// Small scrim behind the pinned toolbar so scrolled content stays legible
+/// without bringing back a tall header.
+class _TopScrim extends StatelessWidget {
+  const _TopScrim();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.background.withValues(alpha: 0.82),
+            AppColors.background.withValues(alpha: 0.0),
+          ],
+        ),
+      ),
     );
   }
 }

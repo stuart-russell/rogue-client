@@ -5,11 +5,13 @@ import 'package:flutter/widgets.dart';
 import '../core/app_log.dart';
 import '../data/disk_cache.dart';
 import '../data/portals.dart';
+import '../data/xtream_api.dart';
 import 'catalog_controller.dart';
 import 'epg_controller.dart';
 import 'favourites.dart';
 import 'player_service.dart';
 import 'preferences_controller.dart';
+import 'account_scope.dart';
 import 'recents.dart';
 import 'session_controller.dart';
 import 'watch_progress.dart';
@@ -60,15 +62,27 @@ class AppModel extends ChangeNotifier {
   Future<void> init() async {
     await preferences.load();
     portals = await portalStore.load();
-    await progress.load();
-    await favourites.load();
-    await recents.load();
     catalog.setAdultFilter(preferences.adultFilterEnabled);
     await session.restore();
-    if (session.api != null) _attach();
+    final api = session.api;
+    if (api != null) {
+      await _bindStores(api);
+      _attach();
+    }
     initialised = true;
     notifyListeners();
     unawaited(updates.start());
+  }
+
+  /// Favourites, progress and recents only make sense inside one panel
+  /// account, so each account gets its own local files.
+  Future<void> _bindStores(XtreamApi api) async {
+    final scope = accountScope(api.origin, api.username);
+    await Future.wait([
+      favourites.bind(scope),
+      progress.bind(scope),
+      recents.bind(scope),
+    ]);
   }
 
   Future<bool> login({
@@ -84,6 +98,8 @@ class AppModel extends ChangeNotifier {
     );
     if (ok) {
       AppLog.write('login ok');
+      final api = session.api;
+      if (api != null) await _bindStores(api);
       _attach();
     } else {
       AppLog.write('login failed: ${session.error}');
@@ -94,6 +110,10 @@ class AppModel extends ChangeNotifier {
   Future<void> logout() async {
     catalog.unbind();
     epg.unbind();
+    await progress.flush();
+    await favourites.bind(null);
+    await progress.bind(null);
+    await recents.bind(null);
     await session.logout();
   }
 

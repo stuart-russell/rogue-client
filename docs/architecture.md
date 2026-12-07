@@ -27,7 +27,8 @@ Import direction is `data → state → ui`. `data/` must stay UI-free.
 | `EpgController` | XMLTV download/parse/cache, now/next lookups |
 | `PreferencesController` | SharedPreferences-backed settings + palette id |
 | `FavouritesStore`, `RecentsStore`, `WatchProgress` | JSON user state |
-| `PlayerService`, `PreviewPlayer` | media_kit players (app-lifetime) |
+| `PlayerService` | Media3/ExoPlayer on Android, media_kit on desktop (app-lifetime) |
+| `PreviewPlayer` | muted media_kit preview player |
 | `UpdateController` | check/download/install |
 
 Every controller is a `ChangeNotifier`; `AppModel` listens to all of them and
@@ -48,8 +49,9 @@ constructor parameters so tests can replace them with fakes.
 
 Responsive helpers live in `lib/ui/responsive.dart` (`isCompact`, `isTv`,
 `pagePadding`, `pageTopPadding`). The shell's own breakpoint is 900. `isTv` is
-Android at width >= 900; detail pages use it to shorten vertical chrome, and the
-TV shell collapses the sidebar to a 64 px icon rail while focus is in the page.
+Android at width >= 900; detail pages use it to shrink artwork and padding, and
+the TV shell collapses the sidebar to a 64 px icon rail while focus is in the
+page.
 `TvScale` wraps all TV routes and renders a 0.9x UI, so text, cards and padding
 shrink together (desktop and phones are unscaled). On TV, Back is handled by
 `HomeShell`: the guide moves focus from the channel grid to the category rail,
@@ -77,16 +79,21 @@ into lists.
 
 ## Player
 
-`PlayerService` owns one `media_kit` player and `VideoController` for the app's
-lifetime; the player route binds to it. `PreviewPlayer` is a second, muted
-player used by the guide banner and halted whenever the full player opens or the
-tab changes (one-connection panels). The Windows embedder needs Impeller
-disabled for external textures.
+`PlayerService` owns one app-lifetime player: ExoPlayer/Media3 on Android and
+media_kit on desktop. The player route binds to it. On Android the Media3
+plugin uses a SurfaceView with hybrid composition (`PlatformViewLink` +
+`AndroidViewSurface`), so the decoder writes native 4K frames directly to the
+surface while Flutter keeps focus and draws the controls over it. The stream
+request uses the `Lavf/60.16.100` user agent because the panel rejects default
+agents. `PreviewPlayer` is a separate, muted media_kit player used by the guide
+banner and halted whenever the full player opens or the tab changes
+(one-connection panels). The Windows embedder needs Impeller disabled for
+external textures.
 
 On Android the Flutter engine is cached by `RogueApplication` and the activity
-does not destroy it with the host. This is required for the app-lifetime
-players: destroying the engine destroys the Dart isolate while libmpv threads
-still hold media_kit's wake-up callback, which later crashes in freed Dart
+does not destroy it with the host. This keeps the cached engine and the
+app-lifetime players/surfaces valid across leaving the app: destroying the
+engine while media_kit's wake-up callbacks are alive crashed in freed Dart
 memory. Since the isolate survives leaving the app, `AppLifecycleState` pauses
 the guide's clock/preview and playback, and a stale XMLTV guide is refreshed on
 return.

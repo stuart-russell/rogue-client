@@ -9,6 +9,7 @@ import '../theme.dart';
 import 'focus_ring.dart';
 import 'focusable_tap.dart';
 import 'live_guide_screen.dart';
+import 'loading_overlay.dart';
 import 'favourites_screen.dart';
 import 'movies_screen.dart';
 import 'recents_screen.dart';
@@ -139,18 +140,34 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  /// True while performance mode is loading the guide in the foreground.
+  /// Interaction is intentionally blocked until it finishes.
+  bool get _guideLoadBlocking {
+    if (!mounted) return false;
+    final model = AppScope.read(context);
+    return model.preferences.performanceMode && model.epg.loading;
+  }
+
   void _select(int index) {
+    if (_guideLoadBlocking) return;
     if (_index == index) return;
     setState(() {
       _index = index;
       _visited.add(index);
     });
+    if (isTv(context) && _sidebarFocused) {
+      // Keep the selected tab focused when the selection moves (e.g. a tap or
+      // keyboard activation), so the old tile does not keep a stale ring.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _sidebarFocus.requestFocus();
+      });
+    }
   }
 
   /// TV Back walks out of the page instead of closing the app:
   /// grid -> category rail (guide) -> sidebar -> exit confirmation.
   Future<void> _handleBack() async {
-    if (!isTv(context) || _exitDialogOpen) return;
+    if (!isTv(context) || _exitDialogOpen || _guideLoadBlocking) return;
     final focus = FocusManager.instance.primaryFocus?.context;
     final inSidebar = focus != null && _isWithin(_sidebarKey, focus);
     final inContent = focus != null && _isWithin(_contentKey, focus);
@@ -236,6 +253,10 @@ class _HomeShellState extends State<HomeShell> {
     final wide = width >= 900;
     final tv = isTv(context);
     final pages = _buildPages();
+    // In performance mode the guide load is foreground work: cover the shell
+    // so the viewer cannot fight a janky UI while it parses/writes.
+    final guideLoadBlocking =
+        model.preferences.performanceMode && model.epg.loading;
 
     final content = CallbackShortcuts(
       bindings: {
@@ -282,9 +303,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
 
+    final Widget shell;
     if (wide) {
       final sidebarCollapsed = tv && !_sidebarFocused;
-      return _wrapBack(
+      shell = _wrapBack(
         Scaffold(
           body: Row(
             children: [
@@ -302,53 +324,58 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       );
+    } else {
+      shell = _wrapBack(
+        Scaffold(
+          body: SafeArea(bottom: false, child: content),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _index <= 3 ? _index : 4,
+            height: 62,
+            backgroundColor: AppColors.backgroundElevated,
+            indicatorColor: AppColors.accent.withValues(alpha: 0.18),
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            onDestinationSelected: (index) {
+              if (index == 4) {
+                _showMore(context);
+              } else {
+                _select(index);
+              }
+            },
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.live_tv_outlined, size: 22),
+                selectedIcon: Icon(Icons.live_tv_rounded, size: 22),
+                label: 'Guide',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.movie_outlined, size: 22),
+                selectedIcon: Icon(Icons.movie_rounded, size: 22),
+                label: 'Movies',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.video_library_outlined, size: 22),
+                selectedIcon: Icon(Icons.video_library_rounded, size: 22),
+                label: 'Series',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.search_rounded, size: 22),
+                selectedIcon: Icon(Icons.search_rounded, size: 22),
+                label: 'Search',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.more_horiz_rounded, size: 22),
+                selectedIcon: Icon(Icons.more_horiz_rounded, size: 22),
+                label: 'More',
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
-    return _wrapBack(
-      Scaffold(
-        body: SafeArea(bottom: false, child: content),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index <= 3 ? _index : 4,
-          height: 62,
-          backgroundColor: AppColors.backgroundElevated,
-          indicatorColor: AppColors.accent.withValues(alpha: 0.18),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          onDestinationSelected: (index) {
-            if (index == 4) {
-              _showMore(context);
-            } else {
-              _select(index);
-            }
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.live_tv_outlined, size: 22),
-              selectedIcon: Icon(Icons.live_tv_rounded, size: 22),
-              label: 'Guide',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.movie_outlined, size: 22),
-              selectedIcon: Icon(Icons.movie_rounded, size: 22),
-              label: 'Movies',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.video_library_outlined, size: 22),
-              selectedIcon: Icon(Icons.video_library_rounded, size: 22),
-              label: 'Series',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.search_rounded, size: 22),
-              selectedIcon: Icon(Icons.search_rounded, size: 22),
-              label: 'Search',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.more_horiz_rounded, size: 22),
-              selectedIcon: Icon(Icons.more_horiz_rounded, size: 22),
-              label: 'More',
-            ),
-          ],
-        ),
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [shell, if (guideLoadBlocking) const BlockingLoadingOverlay()],
     );
   }
 

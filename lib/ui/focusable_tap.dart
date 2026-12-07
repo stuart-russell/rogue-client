@@ -66,6 +66,7 @@ class _FocusableTapState extends State<FocusableTap> {
     _node = widget.focusNode ?? FocusNode(debugLabel: 'FocusableTap');
     _ownsNode = widget.focusNode == null;
     _node.onKeyEvent = _onKey;
+    _focused = _node.hasFocus;
   }
 
   @override

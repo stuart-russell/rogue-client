@@ -297,6 +297,7 @@ class SeriesItem {
     this.backdropPath,
     this.youtubeTrailer,
     this.episodeRunTime,
+    this.lastModified,
   });
 
   final int seriesId;
@@ -314,6 +315,9 @@ class SeriesItem {
   final String? youtubeTrailer;
   final String? episodeRunTime;
 
+  /// When the panel last added/updated this show, used for "newest" sorting.
+  final DateTime? lastModified;
+
   factory SeriesItem.fromJson(Map<String, dynamic> json) => SeriesItem(
     seriesId: asInt(json['series_id']),
     name: asString(json['name'], 'Untitled'),
@@ -330,6 +334,7 @@ class SeriesItem {
     backdropPath: asImageUrl(json['backdrop_path']),
     youtubeTrailer: asStringOrNull(json['youtube_trailer']),
     episodeRunTime: asStringOrNull(json['episode_run_time']),
+    lastModified: epochToDate(json['last_modified']),
   );
 }
 

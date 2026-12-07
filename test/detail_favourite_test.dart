@@ -87,6 +87,33 @@ void main() {
     expect(model.favourites.contains(FavouriteType.vod, 42), isFalse);
   });
 
+  testWidgets('film detail content sits directly below the toolbar', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const MovieDetailScreen(
+        movie: VodStream(streamId: 42, name: 'Test Film'),
+      ),
+    );
+
+    // No tall hero image: the title starts just under the pinned toolbar.
+    expect(tester.getTopLeft(find.text('Test Film')).dy, lessThan(120));
+  });
+
+  testWidgets('series detail content sits directly below the toolbar', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const SeriesDetailScreen(
+        series: SeriesItem(seriesId: 7, name: 'Test Show'),
+      ),
+    );
+
+    expect(tester.getTopLeft(find.text('Test Show')).dy, lessThan(120));
+  });
+
   testWidgets('a series has one favourite control, in the top banner', (
     tester,
   ) async {
