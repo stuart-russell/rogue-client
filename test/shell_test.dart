@@ -165,6 +165,69 @@ void main() {
     expect(model.preferences.paletteId, 'midnight');
   });
 
+  testWidgets('D-pad walks Settings top to bottom and back, inside the page', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await _pumpShell(tester);
+
+    // TV Guide -> Settings.
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+
+    // Enter the page from the rail.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+
+    bool inSettings() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      return context?.findAncestorWidgetOfExactType<SettingsScreen>() != null;
+    }
+
+    bool on(String label) {
+      final finder = find.text(label);
+      if (finder.evaluate().isEmpty) return false;
+      return Focus.of(tester.element(finder.first)).hasFocus;
+    }
+
+    // Up/Down must visit the controls in between instead of skipping to the
+    // nearest left-aligned one (Set PIN -> Sign out) or into the rail.
+    final seen = <String>{};
+    for (var i = 0; i < 14; i++) {
+      expect(inSettings(), isTrue);
+      if (on('Set PIN')) seen.add('Set PIN');
+      if (on('Download guide on launch')) seen.add('guide');
+      if (on('Sign out')) seen.add('Sign out');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+    }
+    expect(seen, containsAll(<String>['Set PIN', 'guide', 'Sign out']));
+
+    // The page is fully built, so Up retraces it even from the bottom and
+    // stops at the appearance cards rather than jumping to the sidebar.
+    for (var i = 0; i < 14; i++) {
+      expect(inSettings(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+    }
+    expect(inSettings(), isTrue);
+    expect(
+      on('Rogue') ||
+          on('Midnight') ||
+          on('Emerald') ||
+          on('Violet') ||
+          on('Gold') ||
+          on('Graphite'),
+      isTrue,
+      reason: 'Up should stop on the appearance cards, not the sidebar',
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('TV Back walks to the sidebar, then asks before exiting', (
     tester,
   ) async {

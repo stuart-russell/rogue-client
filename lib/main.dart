@@ -8,6 +8,7 @@ import 'package:window_manager/legacy.dart';
 
 import 'app.dart';
 import 'core/app_log.dart';
+import 'state/device_info.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +23,7 @@ Future<void> main() async {
       FocusHighlightStrategy.alwaysTraditional;
   await AppLog.init();
   AppLog.installHandlers();
+  if (Platform.isAndroid) await detectDevice();
   MediaKit.ensureInitialized();
   runApp(const RogueApp());
 }

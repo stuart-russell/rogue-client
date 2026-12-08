@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'device_info.dart';
+
 /// A subtitle track exposed to the player UI, independent of the engine.
 class RogueSubtitleTrack {
   const RogueSubtitleTrack({required this.id, this.title, this.language});
@@ -407,9 +409,10 @@ class Media3RoguePlayer implements RoguePlayer {
   }
 }
 
-/// Creates the engine-appropriate player. Android uses Media3; everything else
-/// keeps media_kit.
+/// Creates the engine-appropriate player. Android TV uses Media3; Fire TV
+/// falls back to media_kit because its SurfaceView platform view does not
+/// composite with the Flutter UI on Fire OS.
 RoguePlayer createRoguePlayer() {
-  if (Platform.isAndroid) return Media3RoguePlayer();
+  if (Platform.isAndroid && !isFireTvDevice) return Media3RoguePlayer();
   return MediaKitRoguePlayer();
 }

@@ -27,7 +27,7 @@ Import direction is `data → state → ui`. `data/` must stay UI-free.
 | `EpgController` | XMLTV download/parse/cache, now/next lookups |
 | `PreferencesController` | SharedPreferences-backed settings + palette id |
 | `FavouritesStore`, `RecentsStore`, `WatchProgress` | JSON user state |
-| `PlayerService` | Media3/ExoPlayer on Android, media_kit on desktop (app-lifetime) |
+| `PlayerService` | Media3/ExoPlayer on regular Android, media_kit elsewhere incl. Fire TV (app-lifetime) |
 | `PreviewPlayer` | muted media_kit preview player |
 | `UpdateController` | check/download/install |
 
@@ -79,14 +79,17 @@ into lists.
 
 ## Player
 
-`PlayerService` owns one app-lifetime player: ExoPlayer/Media3 on Android and
-media_kit on desktop. The player route binds to it. On Android the Media3
-plugin uses a SurfaceView with hybrid composition (`PlatformViewLink` +
-`AndroidViewSurface`), so the decoder writes native 4K frames directly to the
-surface while Flutter keeps focus and draws the controls over it. The stream
-request uses the `Lavf/60.16.100` user agent because the panel rejects default
-agents. `PreviewPlayer` is a separate, muted media_kit player used by the guide
-banner and halted whenever the full player opens or the tab changes
+`PlayerService` owns one app-lifetime player. Android phones/TV use
+ExoPlayer/Media3; desktop, Linux and Fire TV use media_kit. The player route
+binds to it. On regular Android the Media3 plugin uses a SurfaceView with hybrid
+composition (`PlatformViewLink` + `AndroidViewSurface`), so the decoder writes
+native 4K frames directly to the surface while Flutter keeps focus and draws the
+controls over it. Fire OS does not composite that platform view under the
+Flutter UI (video decodes and subtitles appear, but the picture and controls do
+not), so `isFireTvDevice` keeps media_kit's Flutter texture path there. The
+stream request uses the `Lavf/60.16.100` user agent because the panel rejects
+default agents. `PreviewPlayer` is a separate, muted media_kit player used by the
+guide banner and halted whenever the full player opens or the tab changes
 (one-connection panels). The Windows embedder needs Impeller disabled for
 external textures.
 

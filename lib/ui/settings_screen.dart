@@ -9,6 +9,7 @@ import 'focusable_tap.dart';
 import 'pin_dialog.dart';
 import 'updates_panel.dart';
 import 'responsive.dart';
+import 'vertical_focus_traversal.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -20,6 +21,13 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _busy = false;
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
@@ -62,470 +70,497 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 18),
           Expanded(
-            child: Scrollbar(
-              child: ListView(
-                padding: const EdgeInsets.only(right: 6, bottom: 30),
-                children: [
-                  _section('Appearance', [
-                    Text(
-                      'Applies instantly and is remembered on this device.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        // Two-up on phones; a single row of fixed cards elsewhere.
-                        final width = isCompact(context)
-                            ? (constraints.maxWidth - 10) / 2
-                            : 172.0;
-                        return Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
+            child: VerticalFocusTraversal(
+              child: Scrollbar(
+                controller: _scroll,
+                // A plain column instead of a lazy ListView: every setting must
+                // stay in the focus tree, otherwise focusing past the build
+                // cache makes D-pad Up/Down skip controls or wrap around.
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.only(right: 6, bottom: 30),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _section('Appearance', [
+                        Text(
+                          'Applies instantly and is remembered on this device.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            // Two-up on phones; a single row of fixed cards elsewhere.
+                            final width = isCompact(context)
+                                ? (constraints.maxWidth - 10) / 2
+                                : 172.0;
+                            return Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: [
+                                for (final palette in kPalettes)
+                                  _PaletteCard(
+                                    palette: palette,
+                                    width: width,
+                                    selected: prefs.paletteId == palette.id,
+                                    onTap: () => _setPalette(model, palette),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Performance', [
+                        FocusRing(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Performance mode',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    SizedBox(height: 3),
+                                    Text(
+                                      'Turns off the guide preview video, artwork '
+                                      'colour extraction and blurred backdrops. '
+                                      'Recommended on low-power TVs.',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMuted,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Switch(
+                                value: prefs.performanceMode,
+                                onChanged: (value) =>
+                                    prefs.setPerformanceMode(value),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Updates', [const UpdatesPanel()]),
+                      const SizedBox(height: 14),
+                      _section('Account', [
+                        _kv(
+                          'Server',
+                          model.session.server.isEmpty
+                              ? '—'
+                              : model.session.server,
+                        ),
+                        _kv('Username', model.session.username),
+                        _kv('Status', account?.status ?? 'Active'),
+                        _kv(
+                          'Expires',
+                          account?.expiresAt == null
+                              ? 'No expiry reported'
+                              : _date(account!.expiresAt!),
+                        ),
+                        _kv(
+                          'Connections',
+                          account == null
+                              ? '—'
+                              : '${account.activeConnections} active of ${account.maxConnections}',
+                        ),
+                        _kv(
+                          'Formats',
+                          account == null || account.allowedFormats.isEmpty
+                              ? '—'
+                              : account.allowedFormats.join(', '),
+                        ),
+                        if (account?.timezone != null)
+                          _kv('Panel timezone', account!.timezone!),
+                      ]),
+                      const SizedBox(height: 14),
+                      const SizedBox(height: 14),
+                      _section('Playback', [
+                        Text(
+                          'Live streams are served as raw MPEG-TS or HLS. If a channel fails to start, or seeking on catch-up misbehaves, try the other format.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        FocusRing(
+                          child: Row(
+                            children: [
+                              const Text(
+                                'Live format',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              SegmentedButton<String>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: 'ts',
+                                    label: Text('MPEG-TS'),
+                                  ),
+                                  ButtonSegment(
+                                    value: 'm3u8',
+                                    label: Text('HLS'),
+                                  ),
+                                ],
+                                selected: {model.preferences.liveExtension},
+                                onSelectionChanged: (selection) => model
+                                    .preferences
+                                    .setLiveExtension(selection.first),
+                                style: ButtonStyle(
+                                  backgroundColor:
+                                      WidgetStateProperty.resolveWith(
+                                        (states) =>
+                                            states.contains(
+                                              WidgetState.selected,
+                                            )
+                                            ? AppColors.accent.withValues(
+                                                alpha: 0.18,
+                                              )
+                                            : AppColors.surface,
+                                      ),
+                                  foregroundColor: WidgetStateProperty.all(
+                                    AppColors.text,
+                                  ),
+                                  side: WidgetStateProperty.all(
+                                    BorderSide(color: AppColors.border),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'VOD and series always use the container extension reported by the panel.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Parental controls', [
+                        FocusRing(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Hide adult content',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    SizedBox(height: 3),
+                                    Text(
+                                      'Hides adult categories from the guide, movies, series and search. '
+                                      'Turning the filter off requires the PIN.',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMuted,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Switch(
+                                value: prefs.adultFilterEnabled,
+                                onChanged: (value) =>
+                                    _setAdultFilter(model, value),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            for (final palette in kPalettes)
-                              _PaletteCard(
-                                palette: palette,
-                                width: width,
-                                selected: prefs.paletteId == palette.id,
-                                onTap: () => _setPalette(model, palette),
+                            FocusRing(
+                              radius: 12,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _changePin(model),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.text,
+                                  side: BorderSide(color: AppColors.border),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.pin_outlined, size: 16),
+                                label: Text(
+                                  prefs.hasAdultPin ? 'Change PIN' : 'Set PIN',
+                                ),
+                              ),
+                            ),
+                            if (prefs.hasAdultPin)
+                              FocusRing(
+                                radius: 12,
+                                child: TextButton(
+                                  onPressed: () => _removePin(model),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppColors.textMuted,
+                                  ),
+                                  child: const Text('Remove PIN'),
+                                ),
                               ),
                           ],
-                        );
-                      },
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Performance', [
-                    FocusRing(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Performance mode',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Guide', [
+                        _kv('Programmes', '${epg.programmeCount}'),
+                        _kv(
+                          'Last updated',
+                          epg.updatedAt == null
+                              ? 'Never'
+                              : _dateTime(epg.updatedAt!),
+                        ),
+                        if (epg.error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              epg.error!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.accent,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FocusRing(
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Download guide on launch',
+                                            style: TextStyle(fontSize: 13),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            'Fetches the panel XMLTV in the background and caches it.',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Switch(
+                                      value:
+                                          model.preferences.autoDownloadGuide,
+                                      onChanged: (value) => model.preferences
+                                          .setAutoDownloadGuide(value),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            FocusRing(
+                              radius: 12,
+                              child: OutlinedButton(
+                                onPressed: epg.loading
+                                    ? null
+                                    : () => _run(() => epg.load(force: true)),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.text,
+                                  side: BorderSide(color: AppColors.border),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 14,
                                   ),
                                 ),
-                                SizedBox(height: 3),
-                                Text(
-                                  'Turns off the guide preview video, artwork '
-                                  'colour extraction and blurred backdrops. '
-                                  'Recommended on low-power TVs.',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppColors.textMuted,
-                                    height: 1.45,
-                                  ),
+                                child: Text(
+                                  epg.loading ? 'Updating…' : 'Update now',
                                 ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: prefs.performanceMode,
-                            onChanged: (value) =>
-                                prefs.setPerformanceMode(value),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Updates', [const UpdatesPanel()]),
-                  const SizedBox(height: 14),
-                  _section('Account', [
-                    _kv(
-                      'Server',
-                      model.session.server.isEmpty ? '—' : model.session.server,
-                    ),
-                    _kv('Username', model.session.username),
-                    _kv('Status', account?.status ?? 'Active'),
-                    _kv(
-                      'Expires',
-                      account?.expiresAt == null
-                          ? 'No expiry reported'
-                          : _date(account!.expiresAt!),
-                    ),
-                    _kv(
-                      'Connections',
-                      account == null
-                          ? '—'
-                          : '${account.activeConnections} active of ${account.maxConnections}',
-                    ),
-                    _kv(
-                      'Formats',
-                      account == null || account.allowedFormats.isEmpty
-                          ? '—'
-                          : account.allowedFormats.join(', '),
-                    ),
-                    if (account?.timezone != null)
-                      _kv('Panel timezone', account!.timezone!),
-                  ]),
-                  const SizedBox(height: 14),
-                  const SizedBox(height: 14),
-                  _section('Playback', [
-                    Text(
-                      'Live streams are served as raw MPEG-TS or HLS. If a channel fails to start, or seeking on catch-up misbehaves, try the other format.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textMuted,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    FocusRing(
-                      child: Row(
-                        children: [
-                          const Text(
-                            'Live format',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(
-                                value: 'ts',
-                                label: Text('MPEG-TS'),
-                              ),
-                              ButtonSegment(value: 'm3u8', label: Text('HLS')),
-                            ],
-                            selected: {model.preferences.liveExtension},
-                            onSelectionChanged: (selection) => model.preferences
-                                .setLiveExtension(selection.first),
-                            style: ButtonStyle(
-                              backgroundColor: WidgetStateProperty.resolveWith(
-                                (states) =>
-                                    states.contains(WidgetState.selected)
-                                    ? AppColors.accent.withValues(alpha: 0.18)
-                                    : AppColors.surface,
-                              ),
-                              foregroundColor: WidgetStateProperty.all(
-                                AppColors.text,
-                              ),
-                              side: WidgetStateProperty.all(
-                                BorderSide(color: AppColors.border),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'VOD and series always use the container extension reported by the panel.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Parental controls', [
-                    FocusRing(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Hide adult content',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                            const SizedBox(width: 8),
+                            FocusRing(
+                              radius: 12,
+                              child: TextButton(
+                                onPressed: epg.loading
+                                    ? null
+                                    : () => _run(epg.clear),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.textMuted,
                                 ),
-                                SizedBox(height: 3),
-                                Text(
-                                  'Hides adult categories from the guide, movies, series and search. '
-                                  'Turning the filter off requires the PIN.',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppColors.textMuted,
-                                    height: 1.45,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: prefs.adultFilterEnabled,
-                            onChanged: (value) => _setAdultFilter(model, value),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FocusRing(
-                          radius: 12,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _changePin(model),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.text,
-                              side: BorderSide(color: AppColors.border),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
+                                child: const Text('Clear'),
                               ),
                             ),
-                            icon: const Icon(Icons.pin_outlined, size: 16),
-                            label: Text(
-                              prefs.hasAdultPin ? 'Change PIN' : 'Set PIN',
+                          ],
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Catalogue', [
+                        _kv(
+                          'Channels',
+                          '${catalog.countFor(CatalogSegment.live, null)}',
+                        ),
+                        _kv(
+                          'Movies',
+                          '${catalog.countFor(CatalogSegment.vod, null)}',
+                        ),
+                        _kv(
+                          'Series',
+                          '${catalog.countFor(CatalogSegment.series, null)}',
+                        ),
+                        _kv(
+                          'Last refreshed',
+                          catalog.updatedAt == null
+                              ? 'Never'
+                              : _dateTime(catalog.updatedAt!),
+                        ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FocusRing(
+                            radius: 12,
+                            child: OutlinedButton.icon(
+                              onPressed: catalog.busy
+                                  ? null
+                                  : () => _run(catalog.refreshAll),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.text,
+                                side: BorderSide(color: AppColors.border),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 17),
+                              label: Text(
+                                catalog.busy
+                                    ? 'Refreshing…'
+                                    : 'Refresh everything',
+                              ),
                             ),
                           ),
                         ),
-                        if (prefs.hasAdultPin)
-                          FocusRing(
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Storage', [
+                        FutureBuilder<int>(
+                          future: model.cache.totalBytes(),
+                          builder: (context, snapshot) => _kv(
+                            'Cache on disk',
+                            snapshot.hasData
+                                ? formatBytes(snapshot.data!)
+                                : '…',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FocusRing(
                             radius: 12,
-                            child: TextButton(
-                              onPressed: () => _removePin(model),
+                            child: TextButton.icon(
+                              onPressed: () => _run(() async {
+                                await model.cache.removeAll();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Cache cleared. Catalogues will reload on next launch.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              }),
                               style: TextButton.styleFrom(
                                 foregroundColor: AppColors.textMuted,
                               ),
-                              child: const Text('Remove PIN'),
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 17,
+                              ),
+                              label: const Text('Clear cached data'),
                             ),
                           ),
-                      ],
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Guide', [
-                    _kv('Programmes', '${epg.programmeCount}'),
-                    _kv(
-                      'Last updated',
-                      epg.updatedAt == null
-                          ? 'Never'
-                          : _dateTime(epg.updatedAt!),
-                    ),
-                    if (epg.error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          epg.error!,
+                        ),
+                      ]),
+                      const SizedBox(height: 14),
+                      _section('Session', [
+                        Text(
+                          'Signing out removes the saved panel credentials from this device.',
                           style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.accent,
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
                           ),
                         ),
-                      ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
+                        const SizedBox(height: 14),
+                        Align(
+                          alignment: Alignment.centerLeft,
                           child: FocusRing(
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Download guide on launch',
-                                        style: TextStyle(fontSize: 13),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'Fetches the panel XMLTV in the background and caches it.',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: AppColors.textMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            radius: 12,
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => _confirmLogout(context, model),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.surfaceHigh,
+                                foregroundColor: AppColors.text,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
                                 ),
-                                Switch(
-                                  value: model.preferences.autoDownloadGuide,
-                                  onChanged: (value) => model.preferences
-                                      .setAutoDownloadGuide(value),
-                                ),
-                              ],
+                              ),
+                              icon: const Icon(Icons.logout_rounded, size: 17),
+                              label: const Text('Sign out'),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        FocusRing(
-                          radius: 12,
-                          child: OutlinedButton(
-                            onPressed: epg.loading
-                                ? null
-                                : () => _run(() => epg.load(force: true)),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.text,
-                              side: BorderSide(color: AppColors.border),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
+                      ]),
+                      const SizedBox(height: 22),
+                      Center(
+                        child: Column(
+                          children: [
+                            AppMark(size: 13, showDot: false),
+                            SizedBox(height: 8),
+                            Text(
+                              'Rogue ${AppVersion.running.semver} · independent Xtream client\nNot affiliated with your provider.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textMuted,
+                                height: 1.6,
                               ),
                             ),
-                            child: Text(
-                              epg.loading ? 'Updating…' : 'Update now',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FocusRing(
-                          radius: 12,
-                          child: TextButton(
-                            onPressed: epg.loading
-                                ? null
-                                : () => _run(epg.clear),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.textMuted,
-                            ),
-                            child: const Text('Clear'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Catalogue', [
-                    _kv(
-                      'Channels',
-                      '${catalog.countFor(CatalogSegment.live, null)}',
-                    ),
-                    _kv(
-                      'Movies',
-                      '${catalog.countFor(CatalogSegment.vod, null)}',
-                    ),
-                    _kv(
-                      'Series',
-                      '${catalog.countFor(CatalogSegment.series, null)}',
-                    ),
-                    _kv(
-                      'Last refreshed',
-                      catalog.updatedAt == null
-                          ? 'Never'
-                          : _dateTime(catalog.updatedAt!),
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FocusRing(
-                        radius: 12,
-                        child: OutlinedButton.icon(
-                          onPressed: catalog.busy
-                              ? null
-                              : () => _run(catalog.refreshAll),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.text,
-                            side: BorderSide(color: AppColors.border),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                          ),
-                          icon: const Icon(Icons.refresh_rounded, size: 17),
-                          label: Text(
-                            catalog.busy ? 'Refreshing…' : 'Refresh everything',
-                          ),
+                          ],
                         ),
                       ),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Storage', [
-                    FutureBuilder<int>(
-                      future: model.cache.totalBytes(),
-                      builder: (context, snapshot) => _kv(
-                        'Cache on disk',
-                        snapshot.hasData ? formatBytes(snapshot.data!) : '…',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FocusRing(
-                        radius: 12,
-                        child: TextButton.icon(
-                          onPressed: () => _run(() async {
-                            await model.cache.removeAll();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Cache cleared. Catalogues will reload on next launch.',
-                                  ),
-                                ),
-                              );
-                            }
-                          }),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.textMuted,
-                          ),
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            size: 17,
-                          ),
-                          label: const Text('Clear cached data'),
-                        ),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  _section('Session', [
-                    Text(
-                      'Signing out removes the saved panel credentials from this device.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FocusRing(
-                        radius: 12,
-                        child: FilledButton.tonalIcon(
-                          onPressed: () => _confirmLogout(context, model),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.surfaceHigh,
-                            foregroundColor: AppColors.text,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                          ),
-                          icon: const Icon(Icons.logout_rounded, size: 17),
-                          label: const Text('Sign out'),
-                        ),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 22),
-                  Center(
-                    child: Column(
-                      children: [
-                        AppMark(size: 13, showDot: false),
-                        SizedBox(height: 8),
-                        Text(
-                          'Rogue ${AppVersion.running.semver} · independent Xtream client\nNot affiliated with your provider.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                            height: 1.6,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

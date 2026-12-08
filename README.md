@@ -3,7 +3,7 @@
 An independent, ad-free IPTV client for **Xtream Codes** panels — a cleaner
 replacement for the white-label Android app that ships with a subscription.
 
-Flutter 3.47 · Windows desktop + Android (phone/TV) · MediaKit (libmpv) on Windows, Media3/ExoPlayer on Android.
+Flutter 3.47 · Windows desktop + Android (phone/TV) · MediaKit (libmpv) on Windows/Linux and Fire TV, Media3/ExoPlayer on other Android devices.
 
 ## What it talks to
 
@@ -146,7 +146,7 @@ touch it.
 - **Search** — instant on-device filtering across live, movies and series, with
   punctuation-insensitive matching (`S.W.A.T` = `swat`, `Tom & Jerry` = `tom and
   jerry`, `Grey's Anatomy` = `greys anatomy`).
-- **Player** — Android uses ExoPlayer/Media3 with a direct SurfaceView for native 4K; Windows uses MediaKit/libmpv. TS, HLS, HEVC, AC3, auto-hiding controls, Netflix-style seeking: ±10 s buttons, tap the left/right third, `←/→` or `J/L`, a pop-up ±10 indicator, elapsed + remaining time, drag-to-scrub, and auto-advance to the next episode. On TV, `OK` opens the controls and the D-pad moves between them; the seek bar seeks in 10 s steps. A **CC menu** lists embedded subtitle tracks; `C` toggles captions.
+- **Player** — Android phones/TV use ExoPlayer/Media3 with a direct SurfaceView; Windows and Fire TV use MediaKit/libmpv (Fire OS does not composite the Media3 surface under the Flutter controls). TS, HLS, HEVC, AC3, auto-hiding controls, Netflix-style seeking: ±10 s buttons, tap the left/right third, `←/→` or `J/L`, a pop-up ±10 indicator, elapsed + remaining time, drag-to-scrub, and auto-advance to the next episode. On TV, `OK` opens the controls and the D-pad moves between them; the seek bar seeks in 10 s steps. A **CC menu** lists embedded subtitle tracks; `C` toggles captions.
 - **Recents** — last five channels, films and series played, with relative
   timestamps. Right-click / long-press (hold OK on TV) an entry to remove just
   that one; **Clear** wipes the list.
@@ -163,9 +163,10 @@ touch it.
   surfaces, borders, accents and text colours in `theme.dart` (`kPalettes`).
 - **Performance mode** — optional switch for low-power TVs: releases the guide
   preview decoder/texture, skips artwork-derived accents and blurred backdrops,
-  and uses cheaper splashes. Everything else keeps working. Android playback
-  itself uses the native Media3 surface path, so 4K titles stay at native
-  resolution.
+  and uses cheaper splashes. Everything else keeps working. Playback uses
+  hardware decoding on every target; Fire TV keeps MediaKit's Flutter texture
+  path because Fire OS does not composite the Media3 SurfaceView under the
+  controls.
 - **Watch progress** — stored per movie/episode, shown as bars and ticks, with
   `Resume` / `From start` prompts. Items finish with under 1 min left for episodes
   and under 5 min for films; right-click an episode or poster (hold OK on TV)

@@ -122,8 +122,11 @@ Conventions you must follow:
   writes are foreground work, and interacting with the janky UI underneath is
   worse than waiting.
 - **Android video output:** the old `installAndroidVideoCap` approach was
-  removed with the Media3 move. Do not reintroduce it; Android video is a
-  native ExoPlayer SurfaceView now.
+  removed with the Media3 move. Do not reintroduce it; regular Android video is
+  a native ExoPlayer SurfaceView. Fire TV is the exception: Fire OS does not
+  composite that surface under the Flutter controls, so `isFireTvDevice`
+  (`lib/state/device_info.dart`, fed by `Media3PlayerPlugin.isFireTv`) selects
+  media_kit for the full player too.
 - **TV focus:** the shell must not wrap content in a full-size focusable node
   (it traps directional traversal), and hidden `IndexedStack` tabs use
   `ExcludeFocus`. Use `isTv(context)` (Android + width >= 900) when a page needs
@@ -134,12 +137,18 @@ Conventions you must follow:
   The whole TV UI is wrapped in `TvScale` (0.9) so more rows and posters fit.
   Settings rows/controls use `FocusRing` (`lib/ui/focus_ring.dart`) so the
   remote's position is a 2 px accent ring, not Material's faint overlay.
-  `FocusRevealer` scrolls the focused control into view,
+  `FocusRevealer` scrolls the focused control into view (only when it is
+  actually clipped; centring on every move made lists jump),
   `main()` forces `FocusHighlightStrategy.alwaysTraditional` for Material focus
   states, and `FocusableTap` draws its ring from `onFocusChange` (Android TV can
-  report touch mode). `SearchField` is traversable; Up/Down leave the field and
+  report touch mode). Settings must stay fully reachable with Up/Down: it uses a
+  non-lazy `SingleChildScrollView` so every control is in the focus tree, and
+  `VerticalFocusTraversal` (`lib/ui/vertical_focus_traversal.dart`) picks the
+  nearest control above/below instead of Flutter's same-horizontal-band rule
+  (which skips right-aligned switches and can jump into the rail). Keep both if
+  you add settings rows. `SearchField` is traversable; Up/Down leave the field and
   the keyboard's submit action moves to the results. `test/tv_focus_test.dart`
-  guards this.
+  and `test/shell_test.dart` guard this.
 - **TV player:** `player_screen.dart` moves the four directional keys explicitly
   between `FocusNode`s instead of relying on traversal around the full-width
   seek bar. Hidden controls are `ExcludeFocus`ed and focus returns to a dedicated
@@ -156,7 +165,10 @@ Conventions you must follow:
   the remote stopped working. The stream request uses the `Lavf/60.16.100`
   user agent because the panel rejects default agents. Desktop keeps
   media_kit/libmpv via `MediaKitRoguePlayer`; the guide preview remains
-  media_kit.
+  media_kit. Fire TV also uses `MediaKitRoguePlayer` for full playback: Fire OS
+  does not composite the Media3 SurfaceView with the Flutter UI (video decoded
+  and subtitles appeared, but the picture and controls did not), so detection
+  happens once in `main()` via the `isFireTv` channel method.
 - **Android engine lifetime:** `RogueApplication` caches one Flutter engine and
   `MainActivity` does not destroy it with the host. The app-lifetime media_kit
   player must never outlive the Dart isolate: destroying the engine while libmpv

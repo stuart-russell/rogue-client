@@ -2,6 +2,7 @@ package app.rogue.client
 
 import android.content.Context
 import android.graphics.Color
+import android.os.Build
 import android.view.ViewGroup
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -118,6 +119,7 @@ class Media3PlayerPlugin(private val context: Context) : MethodChannel.MethodCal
                     result.success(null)
                 }
                 "getState" -> result.success(state())
+                "isFireTv" -> result.success(isFireTv())
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {
@@ -234,6 +236,10 @@ class Media3PlayerPlugin(private val context: Context) : MethodChannel.MethodCal
     companion object {
         const val CHANNEL = "app.rogue.client/media3"
         const val VIEW_TYPE = "app.rogue.client/media3_view"
+
+        fun isFireTv(): Boolean =
+            Build.MANUFACTURER.equals("Amazon", ignoreCase = true) ||
+                Build.MODEL?.startsWith("AFT") == true
     }
 }
 
