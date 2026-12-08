@@ -16,16 +16,25 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  State<SettingsScreen> createState() => SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class SettingsScreenState extends State<SettingsScreen> {
   bool _busy = false;
   final ScrollController _scroll = ScrollController();
+  final FocusNode _firstFocus = FocusNode(debugLabel: 'settings-first');
+
+  /// Puts the D-pad on the appearance cards so entering Settings from the
+  /// sidebar starts at the top instead of wherever geometry lands.
+  void focusFirst() {
+    if (!mounted) return;
+    _firstFocus.requestFocus();
+  }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _firstFocus.dispose();
     super.dispose();
   }
 
@@ -106,6 +115,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     palette: palette,
                                     width: width,
                                     selected: prefs.paletteId == palette.id,
+                                    focusNode: palette.id == kPalettes.first.id
+                                        ? _firstFocus
+                                        : null,
                                     onTap: () => _setPalette(model, palette),
                                   ),
                               ],
@@ -739,12 +751,14 @@ class _PaletteCard extends StatefulWidget {
     required this.width,
     required this.selected,
     required this.onTap,
+    this.focusNode,
   });
 
   final Palette palette;
   final double width;
   final bool selected;
   final VoidCallback onTap;
+  final FocusNode? focusNode;
 
   @override
   State<_PaletteCard> createState() => _PaletteCardState();
@@ -759,6 +773,7 @@ class _PaletteCardState extends State<_PaletteCard> {
     final selected = widget.selected;
 
     return FocusableTap(
+      focusNode: widget.focusNode,
       onTap: widget.onTap,
       builder: (context, focused) => MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),

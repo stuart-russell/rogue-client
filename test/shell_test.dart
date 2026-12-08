@@ -228,6 +228,35 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('Down from the rail opens Settings at the appearance cards', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await _pumpShell(tester);
+
+    // TV Guide -> Settings.
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.text('Account, playback and local cache'), findsOneWidget);
+
+    // Geometry used to drop into the middle of the page (Set PIN) because the
+    // rail tile sits below the appearance cards. Down must enter at the top.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+
+    final focus = FocusManager.instance.primaryFocus;
+    expect(
+      focus?.context?.findAncestorWidgetOfExactType<SettingsScreen>(),
+      isNotNull,
+    );
+    expect(Focus.of(tester.element(find.text('Rogue'))).hasFocus, isTrue);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('TV Back walks to the sidebar, then asks before exiting', (
     tester,
   ) async {

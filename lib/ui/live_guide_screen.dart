@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/models.dart';
@@ -11,6 +12,7 @@ import '../state/catalog_controller.dart';
 import '../state/preview_player.dart';
 import '../theme.dart';
 import 'catalog_widgets.dart';
+import 'focus_direction_relay.dart';
 import 'focusable_tap.dart';
 import 'compact_channel_tile.dart';
 import 'responsive.dart';
@@ -461,34 +463,37 @@ class LiveGuideScreenState extends State<LiveGuideScreen>
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      CategoryRail(
-                        key: _categoryKey,
-                        selectedFocusNode: _categoryFocus,
-                        items: categoriesToRail(
-                          categories,
-                          catalog.countFor(CatalogSegment.live, null),
-                          (id) => catalog.countFor(CatalogSegment.live, id),
-                        ),
-                        selected: _categoryId,
-                        onSelected: (id) {
-                          setState(() {
-                            _categoryId = id;
-                            _selectedId = null;
-                          });
-                          if (_channelScroll.hasClients) {
-                            _channelScroll.jumpTo(0);
-                          }
-                          // OK on a category moves into the channel grid, the
-                          // next navigation layer, instead of leaving focus on
-                          // the (now re-targeted) category row.
-                          if (isTv(context)) {
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted && _gridFocus.context != null) {
-                                _gridFocus.requestFocus();
-                              }
+                      FocusDirectionRelay(
+                        targets: {LogicalKeyboardKey.arrowRight: _gridFocus},
+                        child: CategoryRail(
+                          key: _categoryKey,
+                          selectedFocusNode: _categoryFocus,
+                          items: categoriesToRail(
+                            categories,
+                            catalog.countFor(CatalogSegment.live, null),
+                            (id) => catalog.countFor(CatalogSegment.live, id),
+                          ),
+                          selected: _categoryId,
+                          onSelected: (id) {
+                            setState(() {
+                              _categoryId = id;
+                              _selectedId = null;
                             });
-                          }
-                        },
+                            if (_channelScroll.hasClients) {
+                              _channelScroll.jumpTo(0);
+                            }
+                            // OK on a category moves into the channel grid, the
+                            // next navigation layer, instead of leaving focus on
+                            // the (now re-targeted) category row.
+                            if (isTv(context)) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && _gridFocus.context != null) {
+                                  _gridFocus.requestFocus();
+                                }
+                              });
+                            }
+                          },
+                        ),
                       ),
                       Expanded(
                         child: Column(
@@ -720,21 +725,24 @@ class LiveGuideScreenState extends State<LiveGuideScreen>
                     ),
                   ),
                   Expanded(
-                    child: ListView.builder(
-                      controller: _channelScroll,
-                      itemExtent: _rowHeight,
-                      itemCount: channels.length,
-                      itemBuilder: (context, index) => _ChannelRow(
-                        channel: channels[index],
-                        focusNode: index == 0 ? _gridFocus : null,
-                        selected:
-                            selected != null &&
-                            channels[index].streamId == selected.streamId,
-                        onTap: () => _onChannelTap(model, channels, index),
-                        onContextMenu: (position) => showFavouriteMenu(
-                          context,
-                          position,
-                          favouriteForChannel(model, channels[index]),
+                    child: FocusDirectionRelay(
+                      targets: {LogicalKeyboardKey.arrowLeft: _categoryFocus},
+                      child: ListView.builder(
+                        controller: _channelScroll,
+                        itemExtent: _rowHeight,
+                        itemCount: channels.length,
+                        itemBuilder: (context, index) => _ChannelRow(
+                          channel: channels[index],
+                          focusNode: index == 0 ? _gridFocus : null,
+                          selected:
+                              selected != null &&
+                              channels[index].streamId == selected.streamId,
+                          onTap: () => _onChannelTap(model, channels, index),
+                          onContextMenu: (position) => showFavouriteMenu(
+                            context,
+                            position,
+                            favouriteForChannel(model, channels[index]),
+                          ),
                         ),
                       ),
                     ),

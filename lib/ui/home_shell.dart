@@ -63,6 +63,7 @@ class _HomeShellState extends State<HomeShell> {
   final GlobalKey _sidebarKey = GlobalKey();
   final GlobalKey _contentKey = GlobalKey();
   final GlobalKey<LiveGuideScreenState> _guideKey = GlobalKey();
+  final GlobalKey<SettingsScreenState> _settingsKey = GlobalKey();
   final FocusNode _sidebarFocus = FocusNode(debugLabel: 'sidebar-selected');
   late int _index = _initialIndex();
   bool _bootstrapped = false;
@@ -121,7 +122,7 @@ class _HomeShellState extends State<HomeShell> {
     const SearchScreen(),
     const RecentsScreen(),
     const FavouritesScreen(),
-    const SettingsScreen(),
+    SettingsScreen(key: _settingsKey),
   ];
 
   @override
@@ -162,6 +163,23 @@ class _HomeShellState extends State<HomeShell> {
         if (mounted) _sidebarFocus.requestFocus();
       });
     }
+  }
+
+  /// Down on the selected rail tile enters the page at its first control.
+  /// Geometry alone dropped into the middle of Settings because the rail tile
+  /// sits lower on screen than the appearance cards.
+  KeyEventResult _onRailKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    if (!_sidebarFocus.hasFocus || _index != 6) return KeyEventResult.ignored;
+    final settings = _settingsKey.currentState;
+    if (settings == null) return KeyEventResult.ignored;
+    settings.focusFirst();
+    return KeyEventResult.handled;
   }
 
   /// TV Back walks out of the page instead of closing the app:
@@ -310,13 +328,18 @@ class _HomeShellState extends State<HomeShell> {
         Scaffold(
           body: Row(
             children: [
-              _Sidebar(
-                key: _sidebarKey,
-                index: _index,
-                onSelect: _select,
-                model: model,
-                collapsed: sidebarCollapsed,
-                selectedFocusNode: _sidebarFocus,
+              Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _onRailKey,
+                child: _Sidebar(
+                  key: _sidebarKey,
+                  index: _index,
+                  onSelect: _select,
+                  model: model,
+                  collapsed: sidebarCollapsed,
+                  selectedFocusNode: _sidebarFocus,
+                ),
               ),
               VerticalDivider(width: 1, thickness: 1, color: AppColors.border),
               Expanded(key: _contentKey, child: content),

@@ -146,7 +146,13 @@ Conventions you must follow:
   `VerticalFocusTraversal` (`lib/ui/vertical_focus_traversal.dart`) picks the
   nearest control above/below instead of Flutter's same-horizontal-band rule
   (which skips right-aligned switches and can jump into the rail). Keep both if
-  you add settings rows. `SearchField` is traversable; Up/Down leave the field and
+  you add settings rows. Down on the selected rail tile enters Settings at the
+  appearance cards (`SettingsScreenState.focusFirst`) instead of mid-page.
+  The guide's category rail and channel list use `FocusDirectionRelay`
+  (`lib/ui/focus_direction_relay.dart`) so Right enters the grid and Left
+  returns to the categories; without it the search field above the rail wins
+  geometric traversal and opens the on-screen keyboard.
+  `SearchField` is traversable; Up/Down leave the field and
   the keyboard's submit action moves to the results. `test/tv_focus_test.dart`
   and `test/shell_test.dart` guard this.
 - **TV player:** `player_screen.dart` moves the four directional keys explicitly
